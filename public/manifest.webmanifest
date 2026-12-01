@@ -1,0 +1,9 @@
+{
+  "name": "Fintrack",
+  "short_name": "Fintrack",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f2ec",
+  "theme_color": "#0f1a16",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

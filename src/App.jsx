@@ -1,0 +1,141 @@
+import { onAuthStateChanged, signOut } from 'firebase/auth'
+import { useEffect, useState } from 'react'
+import { auth, configured, save, useCol } from './firebase'
+import { addMonths, monthLabel, monthOf, toDateStr } from './lib/finance'
+import Auth from './screens/Auth'
+import Emis from './screens/Emis'
+import Home from './screens/Home'
+import Reports from './screens/Reports'
+import Savings from './screens/Savings'
+import Transactions from './screens/Transactions'
+import TxForm from './screens/TxForm'
+import { Field, Icon, Sheet, Toast, celebrate } from './ui'
+
+const TABS = [['home', 'Home', 'home'], ['tx', 'Entries', 'list'], ['dash', 'Reports', 'reports'], ['emi', 'Debts', 'calendar'], ['save', 'Savings', 'savings']]
+
+// Same coin as the one in index.html, so the wait looks like one continuous loader.
+const Loader = () => (
+  <div className="ft-loader" role="status" aria-label="Loading">
+    <div className="ft-coin">₹</div>
+    <div className="ft-shadow" />
+    <p>Counting your rupees…</p>
+  </div>
+)
+
+const Center = ({ children }) => <div className="flex min-h-dvh items-center justify-center p-6 text-center text-slate-500">{children}</div>
+
+function Settings({ user, settings, onClose }) {
+  const submit = (e) => {
+    e.preventDefault()
+    const fd = new FormData(e.target)
+    const salary = Math.max(0, Number(fd.get('salary')) || 0)
+    const salaryDay = Math.min(31, Math.max(1, Math.round(Number(fd.get('salaryDay'))) || 1))
+    save(user.uid, 'settings', { name: fd.get('name').trim(), salary, salaryDay }, 'main')
+    celebrate('Profile updated')
+    onClose()
+  }
+  return (
+    <Sheet title="You" onClose={onClose}>
+      <form onSubmit={submit}>
+        <Field label="Your name">
+          <input className="input" name="name" maxLength={40} autoComplete="given-name" defaultValue={settings.name} />
+        </Field>
+        <Field label="Monthly salary (₹)">
+          <input className="input" name="salary" type="number" inputMode="decimal" step="any" min="0" defaultValue={settings.salary} />
+        </Field>
+        <Field label="Salary credit day">
+          <input className="input" name="salaryDay" type="number" inputMode="numeric" min="1" max="31" defaultValue={settings.salaryDay || 1} />
+        </Field>
+        <button className="btn w-full">Save</button>
+      </form>
+      <p className="mt-5 text-center text-sm text-slate-500">{user.email}</p>
+      <button className="btn-ghost w-full text-rose-600" onClick={() => signOut(auth)}>Sign out</button>
+    </Sheet>
+  )
+}
+
+function Shell({ user }) {
+  const uid = user.uid
+  const [tab, setTab] = useState('home')
+  const [month, setMonth] = useState(monthOf(toDateStr()))
+  const [txForm, setTxForm] = useState(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const txs = useCol(uid, 'transactions')
+  const emis = useCol(uid, 'emis')
+  const goals = useCol(uid, 'goals')
+  const borrows = useCol(uid, 'borrows')
+  const settingsDocs = useCol(uid, 'settings')
+
+  if (!txs || !emis || !goals || !borrows || !settingsDocs) return <Loader />
+  const settings = settingsDocs.find((d) => d.id === 'main') || {}
+  const monthly = tab !== 'emi' && tab !== 'save'
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-md pb-24 lg:max-w-none lg:pb-10 lg:pl-56">
+      <header className="sticky top-0 z-10 border-b border-slate-900/10 bg-white/90 backdrop-blur-md">
+        <div className="flex items-center justify-between px-4 py-2.5 lg:mx-auto lg:max-w-5xl lg:px-8 lg:py-3">
+        {monthly ? (
+          <div className="flex items-center gap-1">
+            <button className="rounded-full p-1.5 active:bg-slate-200" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" className="h-5 w-5" /></button>
+            <h1 className="min-w-36 text-center font-display text-xl">{monthLabel(month)}</h1>
+            <button className="rounded-full p-1.5 active:bg-slate-200" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" className="h-5 w-5" /></button>
+          </div>
+        ) : (
+          <h1 className="px-1 font-display text-2xl">{tab === 'emi' ? 'Debts' : 'Savings'}</h1>
+        )}
+        <div className="flex items-center gap-2">
+          <button className="flex items-center gap-1 rounded-full bg-brand py-2 pr-4 pl-3 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label="Add entry" onClick={() => setTxForm({})}>
+            <Icon name="plus" className="h-4 w-4" />
+            Add
+          </button>
+          <button className="rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label="Name, salary and settings" onClick={() => setShowSettings(true)}><Icon name="user" className="h-5 w-5" /></button>
+        </div>
+        </div>
+      </header>
+
+      <main className="px-4 pt-4 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-6">
+        {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setShowSettings(true)} onEdit={setTxForm} />}
+        {tab === 'dash' && <Reports key={month} month={month} txs={txs} emis={emis} goals={goals} />}
+        {tab === 'tx' && <Transactions month={month} txs={txs} onEdit={setTxForm} />}
+        {tab === 'emi' && <Emis uid={uid} txs={txs} emis={emis} borrows={borrows} />}
+        {tab === 'save' && <Savings uid={uid} txs={txs} goals={goals} salary={settings.salary} onAdd={setTxForm} />}
+      </main>
+
+      {/* One nav: bottom tab bar on phones, left sidebar from the lg breakpoint up. */}
+      <nav className="fixed inset-x-0 bottom-0 z-20 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_24px_rgba(15,23,42,0.08)] lg:inset-y-0 lg:right-auto lg:w-56 lg:p-4 lg:shadow-[4px_0_24px_rgba(15,23,42,0.06)]">
+        <div className="mb-6 hidden items-center gap-2.5 px-2 pt-1 font-bold lg:flex">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-lg text-white">₹</span>
+          <span className="font-display text-xl font-normal">Fintrack</span>
+        </div>
+        <div className="mx-auto grid max-w-md grid-cols-5 lg:flex lg:flex-col lg:gap-1">
+          {TABS.map(([key, label, icon]) => (
+            <button
+              key={key}
+              aria-current={tab === key ? 'page' : undefined}
+              className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium lg:flex-row lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm ${tab === key ? 'text-brand-dark lg:bg-brand/10' : 'text-slate-500 lg:hover:bg-slate-50'}`}
+              onClick={() => setTab(key)}
+            >
+              <span className={`rounded-full px-4 py-1 lg:p-0 ${tab === key ? 'bg-brand/15 lg:bg-transparent' : ''}`}>
+                <Icon name={icon} className="h-5 w-5" />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {txForm && <TxForm uid={uid} tx={txForm} goals={goals} onClose={() => setTxForm(null)} />}
+      {showSettings && <Settings user={user} settings={settings} onClose={() => setShowSettings(false)} />}
+      <Toast />
+    </div>
+  )
+}
+
+export default function App() {
+  const [user, setUser] = useState(undefined)
+  useEffect(() => onAuthStateChanged(auth, setUser), [])
+
+  if (!configured) return <Center>Firebase is not configured. Copy .env.example to .env, fill it in, then restart.</Center>
+  if (user === undefined) return <Loader />
+  return user ? <Shell key={user.uid} user={user} /> : <Auth />
+}

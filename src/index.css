@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #1d5c48;
+  --color-brand-dark: #154536;
+  --color-ink: #0f1a16;
+  --color-paper: #f4f2ec;
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+}
+
+body {
+  @apply bg-paper text-slate-900 antialiased;
+  /* Digits share one width, so amounts line up in lists and do not jitter when they change. */
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_8px_24px_rgba(15,23,42,0.06)];
+  }
+  .hero {
+    @apply rounded-3xl bg-ink p-5 text-white shadow-[0_2px_4px_rgba(15,23,42,0.2),0_16px_32px_rgba(15,23,42,0.25)];
+  }
+  /* text-base (16px) stops iOS Safari zooming in on focus */
+  .input {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/15;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-slate-600;
+  }
+  .btn {
+    @apply rounded-xl bg-brand px-4 py-2.5 font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] active:bg-slate-100 disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply rounded-xl px-4 py-2.5 font-semibold text-slate-600 active:bg-slate-100;
+  }
+  .chip {
+    @apply rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700;
+  }
+  .chip-on {
+    @apply border-brand bg-brand text-white;
+  }
+  .fade {
+    animation: fade 0.2s ease-out both;
+  }
+  .slide-up {
+    animation: slide-up 0.25s ease-out both;
+  }
+  .toast-in {
+    animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .pop {
+    animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  /* The tick draws itself; the ring around a milestone tick sweeps round first. */
+  .draw {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: draw 0.3s 0.2s ease-out forwards;
+  }
+  .pop .draw {
+    animation-delay: 0.55s;
+  }
+  .ring-draw {
+    stroke-dasharray: 114;
+    stroke-dashoffset: 114;
+    animation: draw 0.55s 0.1s ease-out forwards;
+  }
+  .shake {
+    animation: shake 0.4s 0.15s ease-in-out both;
+  }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes slide-up {
+  from { transform: translateY(100%); }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.92); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.8); }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes shake {
+  25% { transform: rotate(-14deg); }
+  75% { transform: rotate(14deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade,
+  .slide-up,
+  .toast-in,
+  .pop,
+  .shake {
+    animation: none;
+  }
+  .draw,
+  .ring-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

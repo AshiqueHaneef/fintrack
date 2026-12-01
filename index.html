@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Fintrack</title>
+    <!-- Loader styles live here so the coin shows before the app's script and stylesheet arrive. -->
+    <style>
+      .ft-loader { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #f4f2ec; }
+      .ft-coin { width: 64px; height: 64px; border-radius: 50%; background: #1d5c48; color: #fff; display: flex; align-items: center; justify-content: center; font: 600 30px system-ui, sans-serif; box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.2), 0 0 0 1px #154536; animation: ft-toss 1.5s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+      .ft-shadow { width: 44px; height: 6px; border-radius: 50%; background: rgba(15, 26, 22, 0.18); animation: ft-shadow 1.5s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+      .ft-loader p { margin: 4px 0 0; font: italic 19px 'Instrument Serif', Georgia, serif; color: #64748b; }
+      @keyframes ft-toss { 50% { transform: translateY(-26px) rotateY(540deg); } 100% { transform: translateY(0) rotateY(1080deg); } }
+      @keyframes ft-shadow { 50% { transform: scale(0.55); opacity: 0.5; } }
+      @media (prefers-reduced-motion: reduce) { .ft-coin, .ft-shadow { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="ft-loader" role="status" aria-label="Loading">
+        <div class="ft-coin">₹</div>
+        <div class="ft-shadow"></div>
+        <p>Counting your rupees…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
