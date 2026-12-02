@@ -313,16 +313,21 @@ test('planState counts only self-added entries of this month against the free li
   const mine = (n, month = '2026-12') => Array.from({ length: n }, (_, i) => ({ id: `m${month}${i}`, createdAt: `${month}-05` }))
   const txs = [...mine(24), ...mine(9, '2026-11'), { id: 'salary_2026-12' }, { id: 'emi_a_2026-12', emiId: 'a' }, { id: 'old-entry' }]
 
-  const free = planState({ config: DEFAULT_CONFIG, plan: null, txs, today })
+  // By default nobody is limited until the admin picks them
+  assert.equal(planState({ config: DEFAULT_CONFIG, plan: null, txs: [...txs, { createdAt: today }], today }).unlimited, true)
+  const ALL = { ...DEFAULT_CONFIG, scope: 'all' }
+  const picked = planState({ config: DEFAULT_CONFIG, plan: { limited: true }, txs: [...txs, { createdAt: today }], today })
+  assert.deepEqual([picked.unlimited, picked.canAdd], [false, false])
+  const free = planState({ config: ALL, plan: null, txs, today })
   assert.deepEqual([free.used, free.left, free.canAdd, free.unlimited], [24, 1, true, false])
-  const full = planState({ config: DEFAULT_CONFIG, plan: null, txs: [...txs, ...mine(1, '2026-12').map((t) => ({ ...t, id: 'x' }))], today })
+  const full = planState({ config: ALL, plan: null, txs: [...txs, ...mine(1, '2026-12').map((t) => ({ ...t, id: 'x' }))], today })
   assert.deepEqual([full.used, full.left, full.canAdd], [25, 0, false])
 
   // Plus, an exempt account, or the restriction switched off all lift the limit
-  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { until: '2026-12-10' }, txs: full.used ? [...txs, { createdAt: today }] : txs, today }).canAdd, true)
-  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { until: '2026-12-09' }, txs: [...txs, { createdAt: today }], today }).canAdd, false) // expired yesterday
-  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { exempt: true }, txs: [...txs, { createdAt: today }], today }).canAdd, true)
-  assert.equal(planState({ config: { ...DEFAULT_CONFIG, enforce: false }, plan: null, txs: [...txs, { createdAt: today }], today }).canAdd, true)
+  assert.equal(planState({ config: ALL, plan: { until: '2026-12-10' }, txs: full.used ? [...txs, { createdAt: today }] : txs, today }).canAdd, true)
+  assert.equal(planState({ config: ALL, plan: { until: '2026-12-09' }, txs: [...txs, { createdAt: today }], today }).canAdd, false) // expired yesterday
+  assert.equal(planState({ config: ALL, plan: { exempt: true }, txs: [...txs, { createdAt: today }], today }).canAdd, true)
+  assert.equal(planState({ config: { ...DEFAULT_CONFIG, scope: 'none' }, plan: { limited: true }, txs: [...txs, { createdAt: today }], today }).canAdd, true)
 
   // renewing early adds to the time left; renewing after expiry starts from today
   assert.equal(extendUntil('2026-12-20', today, 30), '2027-01-19')

@@ -56,6 +56,8 @@ export function CategoryTile({ category }) {
   return <Tile icon={glyph} tint={tint} />
 }
 
+// Bottom sheet on phones, centred pop-up on desktop. The title bar stays put and only the body scrolls,
+// so the scrollbar lives inside the rounded corners and Close is always reachable.
 export function Sheet({ title, onClose, children }) {
   return (
     <div className="fade fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 lg:items-center" onClick={onClose}>
@@ -63,14 +65,14 @@ export function Sheet({ title, onClose, children }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="slide-up max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-2xl lg:rounded-3xl lg:pb-5"
+        className="slide-up flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl lg:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3">
           <h2 className="font-display text-2xl">{title}</h2>
           <button className="btn-ghost -mr-2 py-1" onClick={onClose}>{tr('Close')}</button>
         </div>
-        {children}
+        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-8 lg:pb-5">{children}</div>
       </div>
     </div>
   )

@@ -82,7 +82,7 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, canAdd,
           <button className="btn-ghost -mr-2 py-1" onClick={onClose}>{tr('Close')}</button>
         </div>
 
-        <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
+        <div ref={scroller} className="thin-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
           <p className="text-xs text-slate-500">{tr('Sends this month\'s totals and what you type to {provider}. No names, notes or email.', { provider: PROVIDERS[loadAiSettings()?.provider || 'gemini'].name })}</p>
 
       {chat.length === 0 && (

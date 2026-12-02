@@ -38,8 +38,9 @@ export default function ChangePassword({ user }) {
   if (!open) return <button className="btn-secondary mt-5 w-full text-sm" onClick={() => setOpen(true)}>{tr('Change password')}</button>
 
   return (
-    <form className="mt-5" onSubmit={submit}>
-      <span className="label">{tr('Change password')}</span>
+    <form className="mt-5 border-t border-slate-100 pt-4" onSubmit={submit}>
+      {/* A section title, set apart from the field labels below it. */}
+      <h3 className="mb-3 font-semibold">{tr('Change password')}</h3>
       <Field label={tr('Current password')}>
         <PasswordInput name="current" required autoComplete="current-password" placeholder={tr('The password you sign in with now')} />
       </Field>
@@ -47,7 +48,7 @@ export default function ChangePassword({ user }) {
         <PasswordInput name="next" required minLength={6} autoComplete="new-password" placeholder={tr('At least 6 characters')} />
       </Field>
       {msg && <p role="alert" className="mb-3 text-sm text-rose-600">{msg}</p>}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[auto_1fr] gap-3">
         <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setMsg('') }}>{tr('Cancel')}</button>
         <button className="btn" disabled={busy}>{tr('Update password')}</button>
       </div>

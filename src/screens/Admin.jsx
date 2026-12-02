@@ -46,7 +46,7 @@ export default function Admin({ config, onClose }) {
     const fd = new FormData(e.target)
     const whole = (name, least) => Math.max(least, Math.round(Number(fd.get(name))) || least)
     writeAt('config/plan', {
-      enforce: fd.get('enforce') === 'on',
+      scope: fd.get('scope'),
       freeLimit: whole('freeLimit', 0),
       price: whole('price', 1),
       days: whole('days', 1),
@@ -97,18 +97,20 @@ export default function Admin({ config, onClose }) {
           {shown.map((p) => {
             const plan = plans[p.id] || {}
             const plus = plan.until && plan.until >= today
+            // Same rule as planState: who the free limit applies to depends on the setting.
+            const limited = config.scope === 'all' ? !plan.exempt : config.scope === 'selected' && Boolean(plan.limited)
             return (
               <div key={p.id} className="rounded-2xl border border-slate-200 p-3">
                 <div className="truncate font-semibold">{p.name || '(no name)'}</div>
                 <div className="truncate text-sm text-slate-500">{p.email}</div>
                 <div className="mt-1 text-sm">
-                  {plan.exempt ? <span className="font-semibold text-brand">No limit (exempt)</span> : plus ? <span className="font-semibold text-emerald-700">Plus until {dayLabel(plan.until)}</span> : <span className="text-slate-600">Free · limited</span>}
+                  {plus ? <span className="font-semibold text-emerald-700">Plus until {dayLabel(plan.until)}</span> : limited ? <span className="font-semibold text-amber-700">Limited · {config.freeLimit} entries a month</span> : <span className="text-slate-600">No limit</span>}
                   {p.seenAt && <span className="text-slate-400"> · seen {dayLabel(p.seenAt)}</span>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button className="btn-secondary py-1 text-sm" onClick={() => { const until = givePlus(p.id); celebrate(`Plus until ${dayLabel(until)}`) }}>+{config.days} days Plus</button>
                   {plus && <button className="btn-secondary py-1 text-sm" onClick={() => removePlus(p.id)}>Remove Plus</button>}
-                  <button className="btn-secondary py-1 text-sm" onClick={() => writeAt(`plans/${p.id}`, { exempt: !plan.exempt, updatedAt: today })}>{plan.exempt ? 'Apply limit' : 'No limit for this user'}</button>
+                  {config.scope !== 'none' && <button className="btn-secondary py-1 text-sm" onClick={() => writeAt(`plans/${p.id}`, { ...(config.scope === 'all' ? { exempt: limited } : { limited: !limited }), updatedAt: today })}>{limited ? 'Remove limit' : 'Limit this user'}</button>}
                 </div>
               </div>
             )
@@ -119,10 +121,13 @@ export default function Admin({ config, onClose }) {
 
       {view === 'settings' && (
         <form onSubmit={saveSettings} key={JSON.stringify(config)}>
-          <label className="mb-4 flex items-center gap-3">
-            <input type="checkbox" name="enforce" defaultChecked={config.enforce} className="h-5 w-5 accent-[#1d5c48]" />
-            <span><span className="block font-medium">Limit free users</span><span className="block text-sm text-slate-500">Off = everyone can add without limit.</span></span>
-          </label>
+          <Field label="Who has the free limit">
+            <select className="input" name="scope" defaultValue={config.scope}>
+              <option value="selected">Only users I pick (Users tab)</option>
+              <option value="all">Everyone, except users I free</option>
+              <option value="none">Nobody (plan switched off)</option>
+            </select>
+          </Field>
           <div className="grid grid-cols-3 gap-3">
             <Field label="Free entries / month"><input className="input" name="freeLimit" type="number" min="0" defaultValue={config.freeLimit} /></Field>
             <Field label="Plus price (₹)"><input className="input" name="price" type="number" min="1" defaultValue={config.price} /></Field>

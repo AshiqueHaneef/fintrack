@@ -2,7 +2,8 @@
 import { monthOf, toDateStr } from './finance.js'
 
 // Used until an admin saves settings in the admin panel.
-export const DEFAULT_CONFIG = { enforce: true, freeLimit: 25, price: 99, days: 30, upiId: '', payeeName: '' }
+// scope = who the free limit applies to: 'selected' (only accounts the admin marks), 'all', or 'none'.
+export const DEFAULT_CONFIG = { scope: 'selected', freeLimit: 25, price: 99, days: 30, upiId: '', payeeName: '' }
 
 const addDays = (dateStr, n) => {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -14,7 +15,8 @@ const addDays = (dateStr, n) => {
 // and repayments recorded by the app's own buttons never count and are never blocked.
 export function planState({ config, plan, txs, today = toDateStr() }) {
   const plus = Boolean(plan?.until && plan.until >= today)
-  const unlimited = !config.enforce || Boolean(plan?.exempt) || plus
+  const limited = config.scope === 'all' ? !plan?.exempt : config.scope === 'selected' && Boolean(plan?.limited)
+  const unlimited = !limited || plus
   const used = txs.filter((t) => t.createdAt && monthOf(t.createdAt) === monthOf(today)).length
   const left = Math.max(0, config.freeLimit - used)
   return { plus, until: plus ? plan.until : null, unlimited, used, left, canAdd: unlimited || left > 0 }

@@ -71,6 +71,12 @@ body {
   }
 }
 
+/* Slim, quiet scrollbar for sheets and the AI conversation. */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
 /* AI helper: a ring that turns slowly at rest and quickly while an answer is on its way. */
 .ai-orb {
   position: relative;

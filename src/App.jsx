@@ -15,7 +15,7 @@ import Savings from './screens/Savings'
 import Transactions from './screens/Transactions'
 import TxForm from './screens/TxForm'
 import Upgrade from './screens/Upgrade'
-import { Field, Icon, Segmented, Sheet, Toast, celebrate } from './ui'
+import { Field, Icon, Segmented, Toast, celebrate } from './ui'
 import { changeLang, lang, tr } from './lib/i18n'
 
 const TABS = [['home', 'Home', 'home'], ['tx', 'Entries', 'list'], ['dash', 'Reports', 'reports'], ['emi', 'Debts', 'calendar'], ['save', 'Savings', 'savings']]
@@ -47,7 +47,9 @@ const noteText = (n) =>
     plus_removed: [tr('Fintrack Plus has ended'), tr('You are back on the free plan.')],
   })[n.kind] || [n.title || tr('Message'), n.text || '']
 
-function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUpgrade, onAdmin, onClose }) {
+// The profile page: plan, name and salary, preferences, account. A full page, not a sheet,
+// so the long list has room and the forms inside it are not stacked on top of the app.
+function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUpgrade, onAdmin }) {
   const submit = (e) => {
     e.preventDefault()
     const fd = new FormData(e.target)
@@ -55,21 +57,21 @@ function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUp
     const salaryDay = Math.min(31, Math.max(1, Math.round(Number(fd.get('salaryDay'))) || 1))
     save(user.uid, 'settings', { name: fd.get('name').trim(), salary, salaryDay }, 'main')
     celebrate(tr('Profile updated'))
-    onClose()
   }
-  // Opening the sheet is "reading" the notifications: they are marked read as it closes.
-  const close = () => {
+  // Opening the page is "reading" the notifications: they are marked read at once,
+  // but the ones that were new stay highlighted until the page is left.
+  const [fresh] = useState(() => notes.filter((n) => !n.read).map((n) => n.id))
+  useEffect(() => {
     for (const { id, ...note } of notes.filter((n) => !n.read)) save(user.uid, 'notifications', { ...note, read: true }, id)
-    onClose()
-  }
+  }, [notes, user.uid])
   const latest = [...notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4)
 
   return (
-    <Sheet title={tr('You')} onClose={close}>
+    <div className="mx-auto max-w-xl space-y-4">
       {latest.length > 0 && (
-        <ul className="mb-4 space-y-2">
+        <ul className="space-y-2">
           {latest.map((n) => (
-            <li key={n.id} className={`rounded-2xl p-3 text-sm ${n.read ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-900'}`}>
+            <li key={n.id} className={`rounded-2xl p-3 text-sm ${fresh.includes(n.id) ? 'bg-emerald-50 text-emerald-900' : 'bg-white text-slate-600'}`}>
               <div className="font-semibold">{noteText(n)[0]}</div>
               <div>{noteText(n)[1]}</div>
             </li>
@@ -77,18 +79,19 @@ function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUp
         </ul>
       )}
 
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 p-3">
+      {/* Accounts outside the plan see nothing about it. */}
+      {(!usage.unlimited || usage.plus) && <div className="card flex items-center justify-between gap-3">
         <div className="min-w-0 text-sm">
-          <div className="font-semibold">{usage.plus ? tr('Fintrack Plus') : usage.unlimited ? tr('No limit on this account') : tr('Free plan')}</div>
+          <div className="font-semibold">{usage.plus ? tr('Fintrack Plus') : tr('Free plan')}</div>
           <div className="text-slate-500">
-            {usage.plus ? tr('Unlimited entries until {date}.', { date: dayLabel(usage.until) }) : pending ? tr('Payment under review') : usage.unlimited ? tr('Unlimited entries') : tr('{used} of {limit} entries used this month', { used: usage.used, limit: config.freeLimit })}
+            {usage.plus ? tr('Unlimited entries until {date}.', { date: dayLabel(usage.until) }) : pending ? tr('Payment under review') : tr('{used} of {limit} entries used this month', { used: usage.used, limit: config.freeLimit })}
           </div>
         </div>
         {!usage.unlimited && <button className="btn py-1.5 text-sm whitespace-nowrap" onClick={onUpgrade}>{tr(pending ? 'See status' : 'Upgrade')}</button>}
         {usage.plus && <button className="btn-secondary py-1.5 text-sm whitespace-nowrap" onClick={onUpgrade}>{tr('Extend')}</button>}
-      </div>
+      </div>}
 
-      <form onSubmit={submit}>
+      <form className="card" onSubmit={submit}>
         <Field label={tr('Your name')}>
           <input className="input" name="name" maxLength={40} autoComplete="given-name" placeholder={tr('What should we call you?')} defaultValue={settings.name} />
         </Field>
@@ -100,15 +103,18 @@ function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUp
         </Field>
         <button className="btn w-full">{tr('Save')}</button>
       </form>
-      <LanguageSwitch />
-      <AiSettings />
-      <ChangePassword user={user} />
-      {isAdmin && <button className="btn-secondary mt-5 w-full text-sm" onClick={onAdmin}>Admin panel</button>}
-      <p className="mt-5 text-center text-sm text-slate-500">{user.email}</p>
+      {/* Each part brings its own top margin; the first one in a card does not need it. */}
+      <div className="card [&>:first-child]:mt-0">
+        <LanguageSwitch />
+        <AiSettings />
+        <ChangePassword user={user} />
+      </div>
+      {isAdmin && <button className="btn-secondary w-full text-sm" onClick={onAdmin}>Admin panel</button>}
+      <p className="text-center text-sm text-slate-500">{user.email}</p>
       {/* Shown so the owner can register an account as admin in the Firebase console. */}
       <p className="text-center text-xs break-all text-slate-400 select-all">{user.uid}</p>
       <button className="btn-ghost w-full text-rose-600" onClick={() => signOut(auth)}>{tr('Sign out')}</button>
-    </Sheet>
+    </div>
   )
 }
 
@@ -117,7 +123,6 @@ function Shell({ user }) {
   const [tab, setTab] = useState('home')
   const [month, setMonth] = useState(monthOf(toDateStr()))
   const [txForm, setTxForm] = useState(null)
-  const [showSettings, setShowSettings] = useState(false)
   const [showAi, setShowAi] = useState(false)
   const [showUpgrade, setShowUpgrade] = useState(false)
   const [showAdmin, setShowAdmin] = useState(false)
@@ -154,7 +159,7 @@ function Shell({ user }) {
   // New entries go through here: over the free limit, the upgrade sheet opens instead of the form.
   // Editing an existing entry is always allowed.
   const openEntry = (tx) => (tx.id || usage.canAdd ? setTxForm(tx) : setShowUpgrade(true))
-  const monthly = tab !== 'emi' && tab !== 'save'
+  const monthly = tab !== 'emi' && tab !== 'save' && tab !== 'you'
 
   return (
     <div className="mx-auto min-h-dvh max-w-md pb-24 lg:max-w-none lg:pb-10 lg:pl-56">
@@ -168,7 +173,7 @@ function Shell({ user }) {
             <button className="shrink-0 rounded-full p-1.5 active:bg-slate-200" aria-label={tr('Next month')} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" className="h-5 w-5" /></button>
           </div>
         ) : (
-          <h1 className="px-1 font-display text-2xl">{tr(tab === 'emi' ? 'Debts' : 'Savings')}</h1>
+          <h1 className="px-1 font-display text-2xl">{tr(tab === 'emi' ? 'Debts' : tab === 'save' ? 'Savings' : 'You')}</h1>
         )}
         <div className="flex shrink-0 items-center gap-2">
           <button className="flex items-center gap-1 rounded-full bg-brand px-3 py-2 text-sm whitespace-nowrap min-[400px]:pr-4 font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label={tr('Add entry')} onClick={() => openEntry({})}>
@@ -176,7 +181,7 @@ function Shell({ user }) {
             {/* Narrow phones show the plus alone; the button keeps its spoken label. */}
             <span className="max-[399px]:hidden">{tr('Add')}</span>
           </button>
-          <button className="relative rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label={tr('Name, salary and settings')} onClick={() => setShowSettings(true)}>
+          <button className="relative rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label={tr('Name, salary and settings')} aria-current={tab === 'you' ? 'page' : undefined} onClick={() => setTab('you')}>
             <Icon name="user" className="h-5 w-5" />
             {unread.length > 0 && <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-rose-500" />}
           </button>
@@ -185,10 +190,11 @@ function Shell({ user }) {
       </header>
 
       <main className="px-4 pt-4 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-6">
-        {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setShowSettings(true)} onEdit={openEntry} onAskAi={() => setShowAi(true)} usage={usage} freeLimit={config.freeLimit} onUpgrade={() => setShowUpgrade(true)} />}
+        {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setTab('you')} onEdit={openEntry} onAskAi={() => setShowAi(true)} usage={usage} freeLimit={config.freeLimit} onUpgrade={() => setShowUpgrade(true)} />}
         {tab === 'dash' && <Reports key={month} month={month} txs={txs} emis={emis} goals={goals} />}
         {tab === 'tx' && <Transactions key={month} month={month} txs={txs} onEdit={openEntry} />}
         {tab === 'emi' && <Emis uid={uid} txs={txs} emis={emis} borrows={borrows} />}
+        {tab === 'you' && <Settings user={user} settings={settings} usage={usage} config={config} pending={pending} notes={notes} isAdmin={isAdmin} onUpgrade={() => setShowUpgrade(true)} onAdmin={() => setShowAdmin(true)} />}
         {tab === 'save' && <Savings uid={uid} txs={txs} goals={goals} salary={settings.salary} onAdd={openEntry} />}
       </main>
 
@@ -218,7 +224,6 @@ function Shell({ user }) {
       {/* Rendered before the entry form so "Edit first" opens the form on top of the conversation. */}
       {showAi && <AiSheet uid={uid} month={month} txs={txs} emis={emis} borrows={borrows} goals={goals} canAdd={usage.canAdd} onLimit={() => setShowUpgrade(true)} onEditDraft={openEntry} onClose={() => setShowAi(false)} />}
       {txForm && <TxForm uid={uid} tx={txForm} goals={goals} onClose={() => setTxForm(null)} />}
-      {showSettings && <Settings user={user} settings={settings} usage={usage} config={config} pending={pending} notes={notes} isAdmin={isAdmin} onUpgrade={() => setShowUpgrade(true)} onAdmin={() => setShowAdmin(true)} onClose={() => setShowSettings(false)} />}
       {showUpgrade && <Upgrade user={user} name={settings.name} config={config} usage={usage} pending={pending} onClose={() => setShowUpgrade(false)} />}
       {showAdmin && isAdmin && <Admin config={config} onClose={() => setShowAdmin(false)} />}
       <Toast />
