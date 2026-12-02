@@ -199,3 +199,110 @@ test('goalProgress counts only savings linked to the goal', () => {
   ])
   assert.deepEqual(rows.map((r) => [r.id, r.saved]), [['g', 500], ['h', 0]])
 })
+
+test('every phrase passed to tr() has a Malayalam translation with the same placeholders', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const ml = (await import('./ml.js')).default
+  const files = readdirSync('src', { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !/ml\.js|\.test\.js/.test(f))
+  const keys = new Set()
+  for (const file of files) {
+    const code = readFileSync(`src/${file}`, 'utf8')
+    for (const [, key] of code.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)) keys.add(key.replaceAll("\\'", "'"))
+  }
+  assert.ok(keys.size > 150, 'expected to find the phrases in the source')
+  const brand = new Set(['Fintrack'])
+  const missing = [...keys].filter((k) => !ml[k] && !brand.has(k))
+  assert.deepEqual(missing, [])
+  const slots = (s) => (s.match(/\{\w+\}/g) || []).sort().join()
+  const mismatched = Object.entries(ml).filter(([en, text]) => slots(en) !== slots(text)).map(([en]) => en)
+  assert.deepEqual(mismatched, [])
+})
+
+test('tr falls back to English and fills placeholders', async () => {
+  const { tr } = await import('./i18n.js')
+  assert.equal(tr('Repaid {person}', { person: 'Ravi' }), 'Repaid Ravi')
+  assert.equal(tr('Some phrase nobody translated'), 'Some phrase nobody translated')
+})
+
+test('aiContext sends totals only: no names, notes or emails', async () => {
+  const { aiContext, aiPrompt } = await import('./ai.js')
+  const context = aiContext({
+    month: '2026-12',
+    today: '2026-12-10',
+    txs: [
+      { type: 'income', amount: 50000, category: 'Salary', date: '2026-12-01', note: 'SECRETNOTE from Acme' },
+      { type: 'expense', amount: 1200, category: 'Food', date: '2026-12-03', note: 'SECRETNOTE dinner with Priya' },
+      { type: 'expense', amount: 2000, category: 'Repayment', date: '2026-12-04', note: 'Repaid SECRETPERSON', borrowId: 'b' },
+      { type: 'saving', amount: 3000, category: 'Savings', date: '2026-12-02', goalId: 'g' },
+    ],
+    emis: [{ id: 'e', name: 'SECRETLOAN', amount: 4000, dueDay: 5, startMonth: '2026-10', tenureMonths: 12, paidBefore: 2 }],
+    borrows: [{ id: 'b', person: 'SECRETPERSON', amount: 5000, date: '2026-11-01', note: 'SECRETNOTE' }],
+    goals: [{ id: 'g', name: 'SECRETGOAL', target: 10000 }],
+  })
+  const sent = aiPrompt('Summarise my month', context, 'en')
+  assert.doesNotMatch(sent, /SECRET/)
+  assert.equal(context.income, 50000)
+  assert.equal(context.spentByCategory.Food, 1200)
+  assert.equal(context.borrowedFromPeople.remaining, 3000)
+  assert.deepEqual(context.savingsGoals, [{ target: 10000, saved: 3000 }])
+  assert.equal(context.emis.stillDueThisMonth, 4000)
+  assert.match(aiPrompt('q', context, 'ml'), /in Malayalam/)
+})
+
+test('parseSpoken turns a spoken phrase into an entry draft', async () => {
+  const { parseSpoken } = await import('./voice.js')
+  const got = (text) => { const { type, category, amount } = parseSpoken(text); return [type, category, amount] }
+  assert.deepEqual(parseSpoken('250 food lunch'), { type: 'expense', category: 'Food', amount: 250, note: 'food lunch' })
+  assert.deepEqual(parseSpoken('spent 1,200 rupees on petrol'), { type: 'expense', category: 'Transport', amount: 1200, note: 'petrol' })
+  assert.deepEqual(parseSpoken('haircut 300'), { type: 'expense', category: 'Other', amount: 300, note: 'haircut' })
+  assert.deepEqual(got('received 15000 from client'), ['income', 'Freelance', 15000])
+  assert.deepEqual(got('salary 85000'), ['income', 'Salary', 85000])
+  assert.equal(parseSpoken('saved 5000').type, 'saving')
+  assert.equal(parseSpoken('lunch with friends').amount, null)
+  // Malayalam, including nouns with case endings and English words written in Malayalam script
+  assert.deepEqual(parseSpoken('ചായ 20 രൂപ'), { type: 'expense', category: 'Food', amount: 20, note: 'ചായ' })
+  assert.deepEqual(got('ചായക്ക് 20 രൂപ'), ['expense', 'Food', 20])
+  assert.deepEqual(got('പെട്രോളിന് 500'), ['expense', 'Transport', 500])
+  assert.deepEqual(got('ബസിന് 20'), ['expense', 'Transport', 20])
+  assert.deepEqual(got('250 ഫുഡ് ലഞ്ച്'), ['expense', 'Food', 250])
+  // the price is not always the first number
+  assert.deepEqual(got('bus ticket 2 persons 40'), ['expense', 'Transport', 40])
+  assert.deepEqual(got('5 kg rice 300'), ['expense', 'Groceries', 300])
+  assert.equal(parseSpoken('iphone 15 for 80000').amount, 80000)
+  assert.equal(parseSpoken('20 rupees tea for 3 people').amount, 20)
+  assert.deepEqual(parseSpoken('1.5k petrol'), { type: 'expense', category: 'Transport', amount: 1500, note: 'petrol' })
+  assert.equal(parseSpoken('2 lakh salary').amount, 200000)
+  // words that used to flip an expense into income or saving
+  assert.deepEqual(got('credit card bill 5000'), ['expense', 'Bills', 5000])
+  assert.deepEqual(got('paid 500 to client'), ['expense', 'Other', 500])
+  assert.equal(parseSpoken('security deposit 10000').type, 'expense')
+})
+
+test('readAiReply only lets valid entry drafts through', async () => {
+  const { readAiReply } = await import('./ai.js')
+  const today = '2026-12-02'
+  // a plain answer, with and without JSON
+  assert.deepEqual(readAiReply('{"kind":"answer","text":"• You spent 100."}', today), { kind: 'answer', text: '• You spent 100.' })
+  assert.deepEqual(readAiReply('Just some text', today), { kind: 'answer', text: 'Just some text' })
+  // a draft wrapped in a code fence, as models often send it
+  const fenced = '```json\n{"kind":"add","entries":[{"type":"expense","amount":250,"category":"Food","date":"2026-12-01","note":"lunch"}]}\n```'
+  assert.deepEqual(readAiReply(fenced, today), { kind: 'add', entries: [{ type: 'expense', amount: 250, category: 'Food', date: '2026-12-01', note: 'lunch' }] })
+  // everything the model could get wrong is corrected or dropped, never trusted
+  const messy = JSON.stringify({ kind: 'add', entries: [
+    { type: 'expense', amount: 99.999, category: 'Gadgets', date: 'yesterday', note: 'x'.repeat(200) },
+    { type: 'delete', amount: 40, category: 'Transport' },
+    { type: 'saving', amount: 500, category: 'Food', date: '2026-11-30' },
+    { type: 'income', amount: -5, category: 'Salary' },
+    { type: 'expense', amount: 'lots', category: 'Food' },
+  ] })
+  const drafts = readAiReply(messy, today).entries
+  assert.deepEqual(drafts.map((d) => [d.type, d.amount, d.category, d.date]), [
+    ['expense', 100, 'Other', '2026-12-02'],
+    ['expense', 40, 'Transport', '2026-12-02'],
+    ['saving', 500, 'Savings', '2026-11-30'],
+  ])
+  assert.equal(drafts[0].note.length, 80)
+  // nothing usable to add becomes a message, not an empty draft
+  assert.equal(readAiReply('{"kind":"add","entries":[{"type":"expense","amount":0}]}', today).kind, 'answer')
+  assert.equal(readAiReply('{"kind":"add"}', today).kind, 'answer')
+})

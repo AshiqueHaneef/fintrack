@@ -26,6 +26,15 @@
         <p>Counting your rupees…</p>
       </div>
     </div>
+    <!-- The loader shows before the app loads, so it reads the saved language itself. -->
+    <script>
+      try {
+        if (localStorage.getItem('ft:lang') === 'ml') {
+          document.documentElement.lang = 'ml'
+          document.querySelector('.ft-loader p').textContent = 'നിങ്ങളുടെ രൂപ എണ്ണുന്നു…'
+        }
+      } catch (e) {}
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

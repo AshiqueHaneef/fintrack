@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { dayLabel, inr, monthOf } from '../lib/finance'
 import { CategoryTile, Suggest } from '../ui'
+import { tr } from '../lib/i18n'
 
 const SIGN = { income: ['+', 'text-emerald-600'], expense: ['−', 'text-slate-900'], saving: ['→', 'text-brand'] }
 
@@ -14,14 +15,14 @@ export default function Transactions({ month, txs, onEdit }) {
   return (
     <div className="space-y-3 lg:max-w-3xl">
       {cats.length > 1 && (
-        <select className="input" aria-label="Filter by category" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="">All categories</option>
-          {cats.map((c) => <option key={c}>{c}</option>)}
+        <select className="input" aria-label={tr('Filter by category')} value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="">{tr('All categories')}</option>
+          {cats.map((c) => <option key={c} value={c}>{tr(c)}</option>)}
         </select>
       )}
       {rows.length === 0 && (
         <Suggest
-          title="Nothing recorded this month"
+          title={tr('Nothing recorded this month')}
           items={[
             ['Salary', { type: 'income', category: 'Salary' }],
             ['Rent', { type: 'expense', category: 'Rent' }],
@@ -30,10 +31,10 @@ export default function Transactions({ month, txs, onEdit }) {
             ['Bills', { type: 'expense', category: 'Bills' }],
             ['Transport', { type: 'expense', category: 'Transport' }],
             ['Saving', { type: 'saving' }],
-          ]}
+          ].map(([label, entry]) => [tr(label), entry])}
           onPick={onEdit}
         >
-          Start with the big fixed ones, then add the rest as you spend.
+          {tr('Start with the big fixed ones, then add the rest as you spend.')}
         </Suggest>
       )}
       {days.map(([date, list]) => (
@@ -45,7 +46,7 @@ export default function Transactions({ month, txs, onEdit }) {
                 <button className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => onEdit(t)}>
                   <CategoryTile category={t.category} />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{t.category}</span>
+                    <span className="block font-medium">{tr(t.category)}</span>
                     {t.note && <span className="block text-sm text-slate-500">{t.note}</span>}
                   </span>
                   <span className={`font-semibold whitespace-nowrap ${SIGN[t.type][1]}`}>{SIGN[t.type][0]} {inr(t.amount)}</span>

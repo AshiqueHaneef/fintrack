@@ -1,5 +1,6 @@
 import { save } from './firebase'
 import { addMonths, toDateStr } from './lib/finance'
+import { tr } from './lib/i18n'
 import { celebrate } from './ui'
 
 // Records one installment as an expense.
@@ -13,5 +14,5 @@ export function payEmi(uid, emi, installment) {
   )
   // Installments are paid in order, so paying the final month finishes the loan.
   const last = installment.month === addMonths(emi.startMonth, emi.tenureMonths - 1)
-  celebrate(last ? `${emi.name} fully paid` : 'EMI marked paid', last ? 'big' : 'done')
+  celebrate(last ? tr('{name} fully paid', { name: emi.name }) : tr('EMI marked paid'), last ? 'big' : 'done')
 }

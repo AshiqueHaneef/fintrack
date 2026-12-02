@@ -1,5 +1,7 @@
-// Pure money/date logic. No Firebase, no React: tested with `npm test`.
+// Money and date logic. No Firebase, no React: tested with `npm test`.
+// The only outside input is the display language, used for month and day names.
 // Dates are local 'YYYY-MM-DD' strings and months 'YYYY-MM', so plain string compare sorts them.
+import { locale } from './i18n.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 
@@ -23,10 +25,13 @@ export function dueDate(month, dueDay) {
 }
 
 export const monthLabel = (month) =>
-  new Date(`${month}-01T00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  new Date(`${month}-01T00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
+
+// Short month name for chart axes. Not a slice of the long name: that would cut Malayalam letters in half.
+export const monthShort = (month) => new Date(`${month}-01T00:00`).toLocaleDateString(locale(), { month: 'short' })
 
 export const dayLabel = (dateStr) =>
-  new Date(`${dateStr}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+  new Date(`${dateStr}T00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
 
 export const inr = (n) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0)

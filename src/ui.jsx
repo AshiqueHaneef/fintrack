@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { round2 } from './lib/finance'
+import { tr } from './lib/i18n'
 
 const ICONS = {
   home: House, list: ArrowDownUp, reports: ChartColumn, calendar: CalendarClock, savings: PiggyBank, plus: Plus, user: User,
@@ -67,13 +68,30 @@ export function Sheet({ title, onClose, children }) {
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-2xl">{title}</h2>
-          <button className="btn-ghost -mr-2 py-1" onClick={onClose}>Close</button>
+          <button className="btn-ghost -mr-2 py-1" onClick={onClose}>{tr('Close')}</button>
         </div>
         {children}
       </div>
     </div>
   )
 }
+
+// Pill switch between a few options. `options` is [[value, label], ...].
+export const Segmented = ({ options, value, onChange, className = '' }) => (
+  <div className={`grid gap-1 rounded-xl bg-slate-100 p-1 ${className}`} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    {options.map(([key, label]) => (
+      <button
+        key={String(key)}
+        type="button"
+        aria-pressed={value === key}
+        className={`rounded-lg py-2 text-sm font-semibold ${value === key ? 'bg-white text-brand shadow-sm' : 'text-slate-500'}`}
+        onClick={() => onChange(key)}
+      >
+        {label}
+      </button>
+    ))}
+  </div>
+)
 
 export const Field = ({ label, children }) => (
   <label className="mb-3 block">
@@ -110,7 +128,7 @@ export function Ring({ value, max, color, label }) {
 export const Change = ({ pct }) =>
   pct === null ? null : (
     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-600">
-      {pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} {Math.abs(pct)}% spend vs last month
+      {pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} {tr('{n}% spend vs last month', { n: Math.abs(pct) })}
     </span>
   )
 

@@ -71,6 +71,74 @@ body {
   }
 }
 
+/* AI helper: a ring that turns slowly at rest and quickly while an answer is on its way. */
+.ai-orb {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #fff;
+}
+.ai-orb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, #1d5c48, #00b894, #f2a600, #1d5c48);
+  animation: ai-spin 9s linear infinite;
+}
+.ai-orb::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  background: #0f1a16;
+}
+.ai-orb-busy::before {
+  animation-duration: 1.1s;
+}
+.ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #64748b;
+  animation: ai-dot 1s ease-in-out infinite;
+}
+/* Questions, starters and each line of an answer rise into place. */
+.ai-line {
+  animation: ai-line 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* A soft band of light crosses the Home entry now and then, so it reads as something alive without shouting. */
+.ai-entry {
+  position: relative;
+  overflow: hidden;
+}
+.ai-entry::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(0, 184, 148, 0.14) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: ai-sheen 5s ease-in-out 1s infinite;
+  pointer-events: none;
+}
+@keyframes ai-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ai-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-5px); opacity: 1; }
+}
+@keyframes ai-line {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes ai-sheen {
+  0%, 60% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
 @keyframes fade {
   from { opacity: 0; }
 }
@@ -92,6 +160,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ai-orb::before,
+  .ai-dot,
+  .ai-line,
+  .ai-entry::after,
   .fade,
   .slide-up,
   .toast-in,
