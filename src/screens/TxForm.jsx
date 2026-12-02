@@ -43,6 +43,8 @@ export default function TxForm({ uid, tx, goals, onClose }) {
     const data = { ...old, type, amount: rupees, date: fd.get('date'), note: note.trim(), category: type === 'saving' ? 'Savings' : category }
     if (type === 'saving') data.goalId = fd.get('goalId')
     else delete data.goalId
+    // Marks an entry the person added by hand; these are what the free plan counts each month.
+    if (!id) data.createdAt = toDateStr()
     save(uid, 'transactions', data, id)
     const what = type === 'saving' ? 'Saving' : type === 'income' ? 'Credit' : 'Expense'
     celebrate(tr(`${what} ${id ? 'updated' : 'added'}`))

@@ -34,7 +34,7 @@ const Fact = ({ tone, label, value, hint }) => (
   </div>
 )
 
-export default function Home({ uid, month, txs, emis, goals, settings, onOpenSettings, onEdit, onAskAi }) {
+export default function Home({ uid, month, txs, emis, goals, settings, onOpenSettings, onEdit, onAskAi, usage, freeLimit, onUpgrade }) {
   const today = toDateStr()
   const isThisMonth = month === monthOf(today)
   const s = monthSummary(txs, month)
@@ -111,6 +111,15 @@ export default function Home({ uid, month, txs, emis, goals, settings, onOpenSet
             <button className="btn py-1.5 text-sm whitespace-nowrap" onClick={onOpenSettings}>{tr('Set')}</button>
           )}
         </section>
+      )}
+
+      {!usage.unlimited && (
+        <button className="col-span-full flex items-center justify-between gap-3 rounded-2xl border border-slate-900/10 px-4 py-2.5 text-left text-sm" onClick={onUpgrade}>
+          <span className={usage.left === 0 ? 'font-semibold text-rose-700' : 'text-slate-600'}>
+            {usage.left === 0 ? tr('Free entries for this month are used up') : tr('{left} of {limit} free entries left this month', { left: usage.left, limit: freeLimit })}
+          </span>
+          <span className="font-semibold whitespace-nowrap text-brand">{tr('Upgrade')}</span>
+        </button>
       )}
 
       {/* Shown when the free helper is set up (see .env.example) or the user has saved their own key. */}

@@ -4,13 +4,19 @@ import { askAi } from '../askAi'
 import { save } from '../firebase'
 import { aiContext, aiPrompt, readAiReply } from '../lib/ai'
 import { PROVIDERS, loadAiSettings } from '../lib/aiSettings'
-import { dayLabel, inr, monthLabel } from '../lib/finance'
+import { dayLabel, inr, monthLabel, toDateStr } from '../lib/finance'
 import { lang, tr } from '../lib/i18n'
 import { CategoryTile, celebrate } from '../ui'
 import { MicButton, SpeakButton } from '../Voice'
 
 const STARTERS = ['Summarise my month', 'Where can I cut spending?', 'How do I clear my debts faster?', 'Add 250 for lunch today']
 const TYPE_LABEL = { expense: 'Expense', income: 'Credit', saving: 'Saving' }
+// What to say when the helper cannot answer for a known reason: [title, what to do].
+const LIMIT_TEXT = {
+  'quota-minute': ['Too many questions right now', 'The free AI helper is busy. Wait a minute and ask again.'],
+  'quota-day': ["Today's free AI questions are used up", 'The free AI helper is shared by everyone and has a daily limit. It comes back tomorrow.'],
+  timeout: ['The AI took too long to answer', 'Check your internet and ask again.'],
+}
 
 // The spinning ring is the "AI is working" signal: slow when idle, fast while an answer is on its way.
 export const AiOrb = ({ busy, size = 'h-10 w-10' }) => (
@@ -21,8 +27,8 @@ export const AiOrb = ({ busy, size = 'h-10 w-10' }) => (
 
 // A small conversation about one month. Opens from Home; the conversation itself is not saved.
 // The AI can draft new entries, but only the person's tap on Add writes one. It cannot edit or delete.
-export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditDraft, onClose }) {
-  const [chat, setChat] = useState([]) // [{ question, answer?, error?, drafts?: [{ ...entry, state }] }]
+export default function AiSheet({ uid, month, txs, emis, borrows, goals, canAdd, onLimit, onEditDraft, onClose }) {
+  const [chat, setChat] = useState([]) // [{ question, answer?, error?, limit?, drafts?: [{ ...entry, state }] }]
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const scroller = useRef(null)
@@ -42,8 +48,9 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
       const read = readAiReply(await askAi(aiPrompt(asked, aiContext({ month, txs, emis, borrows, goals }), lang)))
       reply = read.kind === 'add' ? { drafts: read.entries.map((entry) => ({ ...entry, state: 'pending' })) } : { answer: read.text }
     } catch (e) {
-      // Our own messages are short and shown whole. Long SDK messages are cut to their first sentence: the rest is a URL.
-      reply = { error: e.message.length > 160 ? e.message.split('. ')[0] : e.message }
+      // Limits and timeouts get their own plain-language card. Anything else: our own messages are short and shown whole,
+      // long SDK messages are cut to their first sentence (the rest is a URL).
+      reply = e.kind ? { limit: { kind: e.kind, seconds: e.seconds } } : { error: e.message.length > 160 ? e.message.split('. ')[0] : e.message }
     }
     setChat((all) => all.map((turn, i) => (i === all.length - 1 ? { ...turn, ...reply } : turn)))
     setBusy(false)
@@ -52,8 +59,10 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
   // What happens to one drafted entry: 'added' writes it, 'edited' hands it to the normal form, 'dismissed' drops it.
   const settle = (turnAt, draftAt, state) => {
     const { state: _was, ...entry } = chat[turnAt].drafts[draftAt]
+    // Over the free limit: show the upgrade sheet and leave the draft waiting.
+    if (state === 'added' && !canAdd) return onLimit()
     if (state === 'added') {
-      save(uid, 'transactions', entry)
+      save(uid, 'transactions', { ...entry, createdAt: toDateStr() })
       celebrate(tr(`${TYPE_LABEL[entry.type]} added`))
     }
     if (state === 'edited') onEditDraft(entry)
@@ -122,6 +131,15 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
                 )}
               </div>
             ))}
+            {turn.limit && (
+              <div role="alert" className="ai-line max-w-[92%] rounded-2xl rounded-bl-md bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div className="font-semibold">{tr(LIMIT_TEXT[turn.limit.kind][0])}</div>
+                <p className="mt-0.5">
+                  {turn.limit.seconds ? tr('Please wait about {n} seconds and ask again.', { n: turn.limit.seconds }) : tr(LIMIT_TEXT[turn.limit.kind][1])}
+                </p>
+                {turn.limit.kind !== 'timeout' && <p className="mt-2 text-amber-800">{tr('Everything else in the app still works. You can also use your own AI key under Profile.')}</p>}
+              </div>
+            )}
             {turn.error && (
               <p role="alert" className="ai-line max-w-[92%] rounded-2xl rounded-bl-md bg-rose-50 px-4 py-3 text-sm break-words text-rose-700">
                 {tr('The AI helper is not available right now.')} <span className="text-rose-500">{turn.error}</span>

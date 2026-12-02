@@ -83,9 +83,28 @@ const CALL_PROVIDER = {
   },
 }
 
+// Gives up after 40 seconds so the chat never sits on "thinking" forever.
+const WAIT_MS = 40000
+const orTimeout = (promise) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { kind: 'timeout' })), WAIT_MS))])
+
+// Google's "quota used up" replies come in two flavours: a short per-minute limit that clears by itself,
+// and a daily limit that only resets the next day. The screen says which one it is.
+function quotaError(message) {
+  const daily = /per ?day|perday|daily/i.test(message)
+  const wait = Number(message.match(/retry in (\d+)/i)?.[1])
+  return Object.assign(new Error('quota'), { kind: daily ? 'quota-day' : 'quota-minute', seconds: !daily && wait > 0 && wait <= 120 ? wait : null })
+}
+
 export async function askAi(prompt) {
   const own = loadAiSettings()
-  if (own) return (await CALL_PROVIDER[own.provider](prompt, own)).trim()
-  const result = await (await getFreeModel()).generateContent(prompt)
-  return result.response.text().trim()
+  if (own) return (await orTimeout(CALL_PROVIDER[own.provider](prompt, own))).trim()
+  try {
+    const result = await orTimeout((await getFreeModel()).generateContent(prompt))
+    return result.response.text().trim()
+  } catch (e) {
+    // The free tier allows a limited number of questions per minute and per day, shared by all users.
+    if (/429|quota|exhausted|rate.?limit/i.test(e.message)) throw quotaError(e.message)
+    throw e
+  }
 }

@@ -1,7 +1,9 @@
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { useEffect, useState } from 'react'
-import { auth, configured, save, useCol } from './firebase'
-import { addMonths, monthLabel, monthOf, toDateStr } from './lib/finance'
+import { auth, configured, save, useCol, useDocAt, useListAt, writeAt } from './firebase'
+import { addMonths, dayLabel, monthLabel, monthOf, toDateStr } from './lib/finance'
+import { DEFAULT_CONFIG, planState } from './lib/plan'
+import Admin from './screens/Admin'
 import AiSettings from './screens/AiSettings'
 import AiSheet from './screens/AiSheet'
 import Auth from './screens/Auth'
@@ -12,6 +14,7 @@ import Reports from './screens/Reports'
 import Savings from './screens/Savings'
 import Transactions from './screens/Transactions'
 import TxForm from './screens/TxForm'
+import Upgrade from './screens/Upgrade'
 import { Field, Icon, Segmented, Sheet, Toast, celebrate } from './ui'
 import { changeLang, lang, tr } from './lib/i18n'
 
@@ -36,7 +39,15 @@ const LanguageSwitch = () => (
   </div>
 )
 
-function Settings({ user, settings, onClose }) {
+// What a notification says, in the reader's language. Admins store the kind and facts, not finished text.
+const noteText = (n) =>
+  ({
+    plus_active: [tr('Fintrack Plus is active'), tr('Unlimited entries until {date}. Thank you!', { date: n.until ? dayLabel(n.until) : '' })],
+    payment_rejected: [tr('Payment could not be confirmed'), n.reason || tr('Please check the reference number and send it again.')],
+    plus_removed: [tr('Fintrack Plus has ended'), tr('You are back on the free plan.')],
+  })[n.kind] || [n.title || tr('Message'), n.text || '']
+
+function Settings({ user, settings, usage, config, pending, notes, isAdmin, onUpgrade, onAdmin, onClose }) {
   const submit = (e) => {
     e.preventDefault()
     const fd = new FormData(e.target)
@@ -46,8 +57,37 @@ function Settings({ user, settings, onClose }) {
     celebrate(tr('Profile updated'))
     onClose()
   }
+  // Opening the sheet is "reading" the notifications: they are marked read as it closes.
+  const close = () => {
+    for (const { id, ...note } of notes.filter((n) => !n.read)) save(user.uid, 'notifications', { ...note, read: true }, id)
+    onClose()
+  }
+  const latest = [...notes].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4)
+
   return (
-    <Sheet title={tr('You')} onClose={onClose}>
+    <Sheet title={tr('You')} onClose={close}>
+      {latest.length > 0 && (
+        <ul className="mb-4 space-y-2">
+          {latest.map((n) => (
+            <li key={n.id} className={`rounded-2xl p-3 text-sm ${n.read ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-900'}`}>
+              <div className="font-semibold">{noteText(n)[0]}</div>
+              <div>{noteText(n)[1]}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 p-3">
+        <div className="min-w-0 text-sm">
+          <div className="font-semibold">{usage.plus ? tr('Fintrack Plus') : usage.unlimited ? tr('No limit on this account') : tr('Free plan')}</div>
+          <div className="text-slate-500">
+            {usage.plus ? tr('Unlimited entries until {date}.', { date: dayLabel(usage.until) }) : pending ? tr('Payment under review') : usage.unlimited ? tr('Unlimited entries') : tr('{used} of {limit} entries used this month', { used: usage.used, limit: config.freeLimit })}
+          </div>
+        </div>
+        {!usage.unlimited && <button className="btn py-1.5 text-sm whitespace-nowrap" onClick={onUpgrade}>{tr(pending ? 'See status' : 'Upgrade')}</button>}
+        {usage.plus && <button className="btn-secondary py-1.5 text-sm whitespace-nowrap" onClick={onUpgrade}>{tr('Extend')}</button>}
+      </div>
+
       <form onSubmit={submit}>
         <Field label={tr('Your name')}>
           <input className="input" name="name" maxLength={40} autoComplete="given-name" placeholder={tr('What should we call you?')} defaultValue={settings.name} />
@@ -63,7 +103,10 @@ function Settings({ user, settings, onClose }) {
       <LanguageSwitch />
       <AiSettings />
       <ChangePassword user={user} />
+      {isAdmin && <button className="btn-secondary mt-5 w-full text-sm" onClick={onAdmin}>Admin panel</button>}
       <p className="mt-5 text-center text-sm text-slate-500">{user.email}</p>
+      {/* Shown so the owner can register an account as admin in the Firebase console. */}
+      <p className="text-center text-xs break-all text-slate-400 select-all">{user.uid}</p>
       <button className="btn-ghost w-full text-rose-600" onClick={() => signOut(auth)}>{tr('Sign out')}</button>
     </Sheet>
   )
@@ -76,14 +119,41 @@ function Shell({ user }) {
   const [txForm, setTxForm] = useState(null)
   const [showSettings, setShowSettings] = useState(false)
   const [showAi, setShowAi] = useState(false)
+  const [showUpgrade, setShowUpgrade] = useState(false)
+  const [showAdmin, setShowAdmin] = useState(false)
   const txs = useCol(uid, 'transactions')
   const emis = useCol(uid, 'emis')
   const goals = useCol(uid, 'goals')
   const borrows = useCol(uid, 'borrows')
   const settingsDocs = useCol(uid, 'settings')
+  const notes = useCol(uid, 'notifications')
+  // Plan: shared settings, this account's plan, its payment requests, and whether it is an admin.
+  const config = { ...DEFAULT_CONFIG, ...useDocAt('config/plan') }
+  const plan = useDocAt(`plans/${uid}`)
+  const pending = useListAt('payments', 'uid', uid).find((p) => p.status === 'pending')
+  const isAdmin = Boolean(useDocAt(`admins/${uid}`))
+  const name = settingsDocs?.find((d) => d.id === 'main')?.name || ''
 
-  if (!txs || !emis || !goals || !borrows || !settingsDocs) return <Loader />
+  // Keeps a small public card (name, email, last visit) so the admin can tell accounts apart.
+  useEffect(() => {
+    writeAt(`profiles/${uid}`, { email: user.email, name, seenAt: toDateStr() })
+  }, [uid, user.email, name])
+  // A new notification announces itself once when the app opens.
+  const unread = (notes || []).filter((n) => !n.read)
+  const newest = unread.map((n) => n.id).sort().at(-1)
+  useEffect(() => {
+    const note = unread.find((n) => n.id === newest)
+    // Only good news gets the big tick; anything else is a plain message.
+    if (note) celebrate(noteText(note)[0], note.kind === 'plus_active' ? 'big' : 'done')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newest])
+
+  if (!txs || !emis || !goals || !borrows || !settingsDocs || !notes) return <Loader />
   const settings = settingsDocs.find((d) => d.id === 'main') || {}
+  const usage = planState({ config, plan, txs })
+  // New entries go through here: over the free limit, the upgrade sheet opens instead of the form.
+  // Editing an existing entry is always allowed.
+  const openEntry = (tx) => (tx.id || usage.canAdd ? setTxForm(tx) : setShowUpgrade(true))
   const monthly = tab !== 'emi' && tab !== 'save'
 
   return (
@@ -101,22 +171,25 @@ function Shell({ user }) {
           <h1 className="px-1 font-display text-2xl">{tr(tab === 'emi' ? 'Debts' : 'Savings')}</h1>
         )}
         <div className="flex shrink-0 items-center gap-2">
-          <button className="flex items-center gap-1 rounded-full bg-brand px-3 py-2 text-sm whitespace-nowrap min-[400px]:pr-4 font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label={tr('Add entry')} onClick={() => setTxForm({})}>
+          <button className="flex items-center gap-1 rounded-full bg-brand px-3 py-2 text-sm whitespace-nowrap min-[400px]:pr-4 font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label={tr('Add entry')} onClick={() => openEntry({})}>
             <Icon name="plus" className="h-4 w-4" />
             {/* Narrow phones show the plus alone; the button keeps its spoken label. */}
             <span className="max-[399px]:hidden">{tr('Add')}</span>
           </button>
-          <button className="rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label={tr('Name, salary and settings')} onClick={() => setShowSettings(true)}><Icon name="user" className="h-5 w-5" /></button>
+          <button className="relative rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label={tr('Name, salary and settings')} onClick={() => setShowSettings(true)}>
+            <Icon name="user" className="h-5 w-5" />
+            {unread.length > 0 && <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-rose-500" />}
+          </button>
         </div>
         </div>
       </header>
 
       <main className="px-4 pt-4 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-6">
-        {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setShowSettings(true)} onEdit={setTxForm} onAskAi={() => setShowAi(true)} />}
+        {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setShowSettings(true)} onEdit={openEntry} onAskAi={() => setShowAi(true)} usage={usage} freeLimit={config.freeLimit} onUpgrade={() => setShowUpgrade(true)} />}
         {tab === 'dash' && <Reports key={month} month={month} txs={txs} emis={emis} goals={goals} />}
-        {tab === 'tx' && <Transactions key={month} month={month} txs={txs} onEdit={setTxForm} />}
+        {tab === 'tx' && <Transactions key={month} month={month} txs={txs} onEdit={openEntry} />}
         {tab === 'emi' && <Emis uid={uid} txs={txs} emis={emis} borrows={borrows} />}
-        {tab === 'save' && <Savings uid={uid} txs={txs} goals={goals} salary={settings.salary} onAdd={setTxForm} />}
+        {tab === 'save' && <Savings uid={uid} txs={txs} goals={goals} salary={settings.salary} onAdd={openEntry} />}
       </main>
 
       {/* One nav: bottom tab bar on phones, left sidebar from the lg breakpoint up. */}
@@ -143,9 +216,11 @@ function Shell({ user }) {
       </nav>
 
       {/* Rendered before the entry form so "Edit first" opens the form on top of the conversation. */}
-      {showAi && <AiSheet uid={uid} month={month} txs={txs} emis={emis} borrows={borrows} goals={goals} onEditDraft={setTxForm} onClose={() => setShowAi(false)} />}
+      {showAi && <AiSheet uid={uid} month={month} txs={txs} emis={emis} borrows={borrows} goals={goals} canAdd={usage.canAdd} onLimit={() => setShowUpgrade(true)} onEditDraft={openEntry} onClose={() => setShowAi(false)} />}
       {txForm && <TxForm uid={uid} tx={txForm} goals={goals} onClose={() => setTxForm(null)} />}
-      {showSettings && <Settings user={user} settings={settings} onClose={() => setShowSettings(false)} />}
+      {showSettings && <Settings user={user} settings={settings} usage={usage} config={config} pending={pending} notes={notes} isAdmin={isAdmin} onUpgrade={() => setShowUpgrade(true)} onAdmin={() => setShowAdmin(true)} onClose={() => setShowSettings(false)} />}
+      {showUpgrade && <Upgrade user={user} name={settings.name} config={config} usage={usage} pending={pending} onClose={() => setShowUpgrade(false)} />}
+      {showAdmin && isAdmin && <Admin config={config} onClose={() => setShowAdmin(false)} />}
       <Toast />
     </div>
   )

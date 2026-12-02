@@ -306,3 +306,29 @@ test('readAiReply only lets valid entry drafts through', async () => {
   assert.equal(readAiReply('{"kind":"add","entries":[{"type":"expense","amount":0}]}', today).kind, 'answer')
   assert.equal(readAiReply('{"kind":"add"}', today).kind, 'answer')
 })
+
+test('planState counts only self-added entries of this month against the free limit', async () => {
+  const { DEFAULT_CONFIG, planState, extendUntil, upiLink, payRef } = await import('./plan.js')
+  const today = '2026-12-10'
+  const mine = (n, month = '2026-12') => Array.from({ length: n }, (_, i) => ({ id: `m${month}${i}`, createdAt: `${month}-05` }))
+  const txs = [...mine(24), ...mine(9, '2026-11'), { id: 'salary_2026-12' }, { id: 'emi_a_2026-12', emiId: 'a' }, { id: 'old-entry' }]
+
+  const free = planState({ config: DEFAULT_CONFIG, plan: null, txs, today })
+  assert.deepEqual([free.used, free.left, free.canAdd, free.unlimited], [24, 1, true, false])
+  const full = planState({ config: DEFAULT_CONFIG, plan: null, txs: [...txs, ...mine(1, '2026-12').map((t) => ({ ...t, id: 'x' }))], today })
+  assert.deepEqual([full.used, full.left, full.canAdd], [25, 0, false])
+
+  // Plus, an exempt account, or the restriction switched off all lift the limit
+  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { until: '2026-12-10' }, txs: full.used ? [...txs, { createdAt: today }] : txs, today }).canAdd, true)
+  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { until: '2026-12-09' }, txs: [...txs, { createdAt: today }], today }).canAdd, false) // expired yesterday
+  assert.equal(planState({ config: DEFAULT_CONFIG, plan: { exempt: true }, txs: [...txs, { createdAt: today }], today }).canAdd, true)
+  assert.equal(planState({ config: { ...DEFAULT_CONFIG, enforce: false }, plan: null, txs: [...txs, { createdAt: today }], today }).canAdd, true)
+
+  // renewing early adds to the time left; renewing after expiry starts from today
+  assert.equal(extendUntil('2026-12-20', today, 30), '2027-01-19')
+  assert.equal(extendUntil('2026-11-01', today, 30), '2027-01-09')
+  assert.equal(extendUntil(undefined, today, 30), '2027-01-09')
+
+  assert.equal(payRef('abCdef123'), 'FTABCDEF')
+  assert.equal(upiLink({ upiId: 'name@bank', payeeName: 'A B', price: 99 }, 'FTABCDEF'), 'upi://pay?pa=name%40bank&pn=A%20B&am=99&cu=INR&tn=Fintrack%20FTABCDEF')
+})
