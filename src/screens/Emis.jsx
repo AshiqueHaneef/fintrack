@@ -1,8 +1,9 @@
+import { CalendarClock, CircleAlert, CircleCheck, Flag, Landmark } from 'lucide-react'
 import { useState } from 'react'
 import Borrowed from './Borrowed'
 import { remove, save } from '../firebase'
-import { addMonths, borrowedSummary, dayLabel, emiState, inr, monthOf, toDateStr } from '../lib/finance'
-import { Bar, Field, Sheet, Suggest, celebrate, readAmount } from '../ui'
+import { addMonths, borrowedSummary, dayLabel, emiState, inr, monthLabel, monthOf, toDateStr } from '../lib/finance'
+import { Bar, Field, Kpi, Ring, Sheet, Suggest, celebrate, readAmount } from '../ui'
 
 // Fixed doc id per EMI + month: tapping "Mark paid" twice cannot record two payments.
 export const payEmi = (uid, emi, installment) => {
@@ -84,10 +85,16 @@ export default function Emis({ uid, txs, emis, borrows }) {
   // Running EMIs first by nearest due date, finished ones last.
   rows.sort((a, b) => (a.next?.due || '9').localeCompare(b.next?.due || '9'))
   const active = rows.filter((r) => r.next)
+  const dueNow = active.filter((r) => !r.upToDate)
+  const outflow = active.reduce((t, r) => t + r.emi.amount, 0)
+  const owed = rows.reduce((t, r) => t + r.emi.amount * r.emi.tenureMonths, 0)
+  const paid = rows.reduce((t, r) => t + r.emi.amount * r.paidCount, 0)
+  // Month of the last installment among loans still running ('YYYY-MM' strings sort by date).
+  const freeBy = active.map((r) => addMonths(r.emi.startMonth, r.emi.tenureMonths - 1)).sort().at(-1)
 
   return (
     <div>
-      <div role="tablist" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-900/5 p-1 lg:hidden">
+      <div role="tablist" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-900/5 p-1 lg:max-w-sm">
         {[['emi', `EMIs · ${active.length}`], ['borrowed', `Borrowed · ${borrowedSummary(borrows, txs).rows.filter((r) => !r.closed).length}`]].map(([key, label]) => (
           <button
             key={key}
@@ -101,18 +108,35 @@ export default function Emis({ uid, txs, emis, borrows }) {
         ))}
       </div>
 
-      <div className={`space-y-4 ${view === 'emi' ? '' : 'hidden lg:block'}`}>
-      <h2 className="hidden px-1 font-display text-2xl lg:block">EMIs</h2>
-      <section className="card grid grid-cols-2 gap-3 lg:max-w-md">
-        <div>
-          <div className="text-sm text-slate-500">Monthly outflow</div>
-          <div className="text-xl font-bold">{inr(active.reduce((t, r) => t + r.emi.amount, 0))}</div>
-        </div>
-        <div>
-          <div className="text-sm text-slate-500">Total remaining</div>
-          <div className="text-xl font-bold">{inr(active.reduce((t, r) => t + r.remaining, 0))}</div>
-        </div>
-      </section>
+      <div className={`space-y-4 ${view === 'emi' ? '' : 'hidden'}`}>
+      {rows.length > 0 && (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Kpi icon={CalendarClock} tint="bg-violet-50 text-violet-600" label="Monthly outflow" value={inr(outflow)} hint={`across ${active.length} ${active.length === 1 ? 'loan' : 'loans'}`} />
+            <Kpi
+              icon={dueNow.length ? CircleAlert : CircleCheck}
+              tint={dueNow.length ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-600'}
+              label="Still due this month"
+              value={inr(dueNow.reduce((t, r) => t + r.emi.amount, 0))}
+              hint={dueNow.length ? `${dueNow.length} not paid yet` : 'all paid, nothing pending'}
+            />
+            <Kpi icon={Landmark} tint="bg-slate-100 text-slate-700" label="Total remaining" value={inr(owed - paid)} hint={`of ${inr(owed)} in all`} />
+            <Kpi icon={Flag} tint="bg-brand/10 text-brand" label="Debt-free by" value={freeBy ? monthLabel(freeBy) : 'Now'} hint={freeBy ? 'when the last EMI ends' : 'every loan is closed'} />
+          </div>
+
+          <section className="card flex items-center gap-4">
+            <Ring value={paid} max={owed} color="#00b894" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{inr(paid)} paid off so far</div>
+              <div className="mb-2 text-sm text-slate-500">
+                {rows.length - active.length > 0 ? `${rows.length - active.length} of ${rows.length} loans closed. ` : ''}
+                Every EMI you mark moves this ring.
+              </div>
+              <Bar value={paid} max={owed} className="bg-emerald-500" />
+            </div>
+          </section>
+        </>
+      )}
 
       {rows.length === 0 && (
         <Suggest
@@ -163,7 +187,7 @@ export default function Emis({ uid, txs, emis, borrows }) {
       {form && <EmiForm uid={uid} emi={form} onClose={() => setForm(null)} />}
       </div>
 
-      <div className={view === 'borrowed' ? '' : 'hidden lg:block'}>
+      <div className={view === 'borrowed' ? '' : 'hidden'}>
         <Borrowed uid={uid} txs={txs} borrows={borrows} />
       </div>
     </div>

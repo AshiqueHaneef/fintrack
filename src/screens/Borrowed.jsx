@@ -1,8 +1,9 @@
+import { CircleAlert, CircleCheck, HandCoins, Users } from 'lucide-react'
 import { useState } from 'react'
 import { remove, save } from '../firebase'
 import { borrowedSummary, dayLabel, inr, toDateStr } from '../lib/finance'
 import { cheer } from '../lib/quotes'
-import { Bar, Field, Sheet, Suggest, celebrate, readAmount } from '../ui'
+import { Bar, Field, Kpi, Ring, Sheet, Suggest, celebrate, readAmount } from '../ui'
 
 function BorrowForm({ uid, borrow, onClose }) {
   const [err, setErr] = useState('')
@@ -84,11 +85,10 @@ export default function Borrowed({ uid, txs, borrows }) {
   const [form, setForm] = useState(null)
   const [repay, setRepay] = useState(null)
   const { rows, total, repaid, remaining, next } = borrowedSummary(borrows, txs)
+  const open = rows.filter((r) => !r.closed).length
 
   return (
     <div className="space-y-4">
-      <h2 className="hidden px-1 pt-6 font-display text-2xl lg:block">Borrowed</h2>
-
       {rows.length === 0 && (
         <Suggest title="Nothing borrowed" items={['A friend', 'Family', 'Office advance', 'Credit card dues'].map((person) => [person, { person }])} onPick={setForm}>
           Keep it that way. If you do owe someone, add it here and watch it shrink to zero.
@@ -96,16 +96,25 @@ export default function Borrowed({ uid, txs, borrows }) {
       )}
 
       {rows.length > 0 && (
-        <section className="card lg:max-w-md">
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <span className="font-semibold">{remaining > 0 ? `${inr(remaining)} to go` : 'All cleared'}</span>
-            <span className="text-sm text-slate-500">{inr(repaid)} of {inr(total)} repaid</span>
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Kpi icon={HandCoins} tint="bg-stone-100 text-stone-700" label="Borrowed in all" value={inr(total)} hint={`from ${rows.length} ${rows.length === 1 ? 'source' : 'sources'}`} />
+            <Kpi icon={CircleCheck} tint="bg-emerald-50 text-emerald-600" label="Repaid" value={inr(repaid)} hint={`${total > 0 ? Math.round((repaid / total) * 100) : 0}% of it`} />
+            <Kpi icon={remaining ? CircleAlert : CircleCheck} tint={remaining ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-600'} label="Still to go" value={inr(remaining)} hint={remaining ? 'left to repay' : 'nothing left'} />
+            <Kpi icon={Users} tint="bg-brand/10 text-brand" label="Still owed to" value={open} hint={open === 1 ? 'person' : 'people'} />
           </div>
-          <Bar value={repaid} max={total} className="bg-emerald-500" />
-          <p className="mt-2 text-sm text-slate-600">
-            {next ? `Close the smallest first: ${next.person}, ${inr(next.remaining)} left. One name off the list builds momentum for the rest.` : 'You owe nobody. That is worth protecting.'}
-          </p>
-        </section>
+
+          <section className="card flex items-center gap-4">
+            <Ring value={repaid} max={total} color="#00b894" />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold">{remaining > 0 ? `${inr(remaining)} to go` : 'All cleared'}</div>
+              <p className="mb-2 text-sm text-slate-600">
+                {next ? `Close the smallest first: ${next.person}, ${inr(next.remaining)} left. One name off the list builds momentum for the rest.` : 'You owe nobody. That is worth protecting.'}
+              </p>
+              <Bar value={repaid} max={total} className="bg-emerald-500" />
+            </div>
+          </section>
+        </>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">

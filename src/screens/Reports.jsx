@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, PiggyBank, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { addMonths, dayLabel, emiState, inr, monthLabel, monthOf, monthReport, monthSummary, toCsv } from '../lib/finance'
-import { Bar, CategoryTile, Change, Icon, Ring, Tile } from '../ui'
+import { Bar, CategoryTile, Change, Icon, Kpi, Ring } from '../ui'
 
 // Fixed colour per series (validated colourblind-safe set); text stays in normal ink.
 const SERIES = [
@@ -11,17 +11,6 @@ const SERIES = [
 ]
 
 const pct = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—')
-
-const Kpi = ({ icon, tint, label, value, hint }) => (
-  <div className="card flex items-center gap-3">
-    <Tile icon={icon} tint={tint} />
-    <div className="min-w-0">
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className="truncate text-lg leading-tight font-bold">{inr(value)}</div>
-      <div className="truncate text-xs text-slate-500">{hint}</div>
-    </div>
-  </div>
-)
 
 const Row = ({ label, children }) => (
   <div className="flex items-baseline justify-between gap-3 py-2 text-sm">
@@ -65,10 +54,10 @@ export default function Reports({ month, txs, emis, goals }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="grid grid-cols-2 gap-4 lg:col-span-3 lg:grid-cols-4">
-        <Kpi icon={ArrowDownLeft} tint="bg-blue-50 text-blue-600" label="Income" value={now.income} hint={`${report.entries} entries`} />
-        <Kpi icon={ArrowUpRight} tint="bg-orange-50 text-orange-600" label="Spent" value={now.expense} hint={`${pct(now.expense, now.income)} of income`} />
-        <Kpi icon={PiggyBank} tint="bg-emerald-50 text-emerald-600" label="Saved" value={now.saved} hint={`${pct(now.saved, now.income)} of income`} />
-        <Kpi icon={Wallet} tint="bg-slate-100 text-slate-700" label="Balance" value={now.balance} hint="left this month" />
+        <Kpi icon={ArrowDownLeft} tint="bg-blue-50 text-blue-600" label="Income" value={inr(now.income)} hint={`${report.entries} entries`} />
+        <Kpi icon={ArrowUpRight} tint="bg-orange-50 text-orange-600" label="Spent" value={inr(now.expense)} hint={`${pct(now.expense, now.income)} of income`} />
+        <Kpi icon={PiggyBank} tint="bg-emerald-50 text-emerald-600" label="Saved" value={inr(now.saved)} hint={`${pct(now.saved, now.income)} of income`} />
+        <Kpi icon={Wallet} tint="bg-slate-100 text-slate-700" label="Balance" value={inr(now.balance)} hint="left this month" />
       </div>
 
       <section className="card lg:col-span-2">

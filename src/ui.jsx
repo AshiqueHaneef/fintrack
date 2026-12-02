@@ -21,6 +21,17 @@ export const Tile = ({ icon: Glyph, tint = 'bg-brand/10 text-brand' }) => (
   </span>
 )
 
+export const Kpi = ({ icon, tint, label, value, hint }) => (
+  <div className="card flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+    <Tile icon={icon} tint={tint} />
+    <div className="min-w-0">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="truncate text-lg leading-tight font-bold">{value}</div>
+      <div className="truncate text-xs text-slate-500">{hint}</div>
+    </div>
+  </div>
+)
+
 const CATEGORY = {
   Food: [Utensils, 'bg-orange-50 text-orange-600'],
   Groceries: [ShoppingCart, 'bg-lime-50 text-lime-700'],
