@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, PiggyBank, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { addMonths, dayLabel, emiState, inr, monthLabel, monthOf, monthReport, monthSummary, toCsv } from '../lib/finance'
+import { addMonths, dayLabel, emiSummary, goalProgress, inr, monthLabel, monthOf, monthReport, monthSummary, toCsv } from '../lib/finance'
 import { Bar, CategoryTile, Change, Icon, Kpi, Ring } from '../ui'
 
 // Fixed colour per series (validated colourblind-safe set); text stays in normal ink.
@@ -41,13 +41,8 @@ export default function Reports({ month, txs, emis, goals }) {
   const freelance = data.map((d) => ({ month: d.month, amount: d.bySource.find(([source]) => source === 'Freelance')?.[1] || 0 }))
   const freelanceTotal = freelance.reduce((sum, f) => sum + f.amount, 0)
   const freelancePeak = Math.max(1, ...freelance.map((f) => f.amount))
-  const upcoming = emis
-    .map((emi) => ({ emi, next: emiState(emi, txs).next }))
-    .filter((x) => x.next)
-    .sort((a, b) => a.next.due.localeCompare(b.next.due))
-    .slice(0, 3)
-  const goalRows = goals
-    .map((g) => ({ ...g, saved: txs.filter((t) => t.goalId === g.id).reduce((sum, t) => sum + t.amount, 0) }))
+  const upcoming = emiSummary(emis, txs).active.slice(0, 3)
+  const goalRows = goalProgress(goals, txs)
     .sort((a, b) => b.saved / b.target - a.saved / a.target)
     .slice(0, 3)
 

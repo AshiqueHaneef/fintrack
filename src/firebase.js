@@ -15,10 +15,11 @@ import { firebaseConfig } from './firebaseConfig'
 
 export const configured = Boolean(firebaseConfig.apiKey)
 
-const app = initializeApp(firebaseConfig)
-export const auth = getAuth(app)
+// Without config nothing is initialised (getAuth would throw), so the app can show its setup message.
+const app = configured ? initializeApp(firebaseConfig) : null
+export const auth = app && getAuth(app)
 // Persistent cache: data loads and saves offline, syncs when back online.
-const db = initializeFirestore(app, { localCache: persistentLocalCache() })
+const db = app && initializeFirestore(app, { localCache: persistentLocalCache() })
 
 // Writes are not awaited: offline they resolve only after sync. A rejection means the server refused it.
 const report = (p) => p.catch((e) => alert(`Could not save: ${e.message}`))

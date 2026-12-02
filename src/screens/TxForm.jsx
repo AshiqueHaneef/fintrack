@@ -3,7 +3,7 @@ import { remove, save } from '../firebase'
 import { toDateStr } from '../lib/finance'
 import { Field, Sheet, celebrate, readAmount } from '../ui'
 
-export const CATEGORIES = {
+const CATEGORIES = {
   expense: ['Food', 'Groceries', 'Rent', 'Transport', 'Bills', 'Shopping', 'Health', 'Entertainment', 'EMI', 'Other'],
   income: ['Salary', 'Freelance', 'Interest', 'Other'],
 }
@@ -14,6 +14,8 @@ export default function TxForm({ uid, tx, goals, onClose }) {
   const [type, setType] = useState(tx.type || 'expense')
   const [category, setCategory] = useState(tx.category || '')
   const [err, setErr] = useState('')
+  // An EMI payment or a repayment: its amount and type are what keep the loan's numbers right, so they stay fixed.
+  const linked = Boolean(tx.emiId || tx.borrowId)
 
   const submit = (e) => {
     e.preventDefault()
@@ -21,7 +23,7 @@ export default function TxForm({ uid, tx, goals, onClose }) {
     const amount = readAmount(fd)
     if (!amount) return setErr('Enter an amount above 0.')
     if (type !== 'saving' && !category) return setErr('Pick a category.')
-    // Spread first so an edited EMI payment keeps its emiId/emiMonth link.
+    // Spread first so an edited EMI payment or repayment keeps its link.
     const { id, ...old } = tx
     const data = { ...old, type, amount, date: fd.get('date'), note: fd.get('note').trim(), category: type === 'saving' ? 'Savings' : category }
     if (type === 'saving') data.goalId = fd.get('goalId')
@@ -35,7 +37,8 @@ export default function TxForm({ uid, tx, goals, onClose }) {
   return (
     <Sheet title={tx.id ? 'Edit entry' : 'Add entry'} onClose={onClose}>
       <form onSubmit={submit}>
-        <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+        {linked && <p className="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600">{tx.emiId ? 'EMI payment' : 'Repayment'}. You can change the date and note. To change the amount, delete this and record it again.</p>}
+        <div className={`mb-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 ${linked ? 'hidden' : ''}`}>
           {TYPES.map(([key, label]) => (
             <button
               key={key}
@@ -49,9 +52,9 @@ export default function TxForm({ uid, tx, goals, onClose }) {
           ))}
         </div>
         <Field label="Amount (₹)">
-          <input className="input text-2xl font-bold" name="amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0" defaultValue={tx.amount} autoFocus={!tx.id} />
+          <input className="input text-2xl font-bold" name="amount" type="number" inputMode="decimal" step="any" min="0" placeholder="0" defaultValue={tx.amount} autoFocus={!tx.id} readOnly={linked} />
         </Field>
-        {type === 'saving' ? (
+        {linked ? null : type === 'saving' ? (
           <Field label="Goal">
             <select className="input" name="goalId" defaultValue={tx.goalId || ''}>
               <option value="">General savings</option>

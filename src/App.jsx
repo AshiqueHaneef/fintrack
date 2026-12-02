@@ -96,7 +96,7 @@ function Shell({ user }) {
       <main className="px-4 pt-4 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-6">
         {tab === 'home' && <Home uid={uid} month={month} txs={txs} emis={emis} goals={goals} settings={settings} onOpenSettings={() => setShowSettings(true)} onEdit={setTxForm} />}
         {tab === 'dash' && <Reports key={month} month={month} txs={txs} emis={emis} goals={goals} />}
-        {tab === 'tx' && <Transactions month={month} txs={txs} onEdit={setTxForm} />}
+        {tab === 'tx' && <Transactions key={month} month={month} txs={txs} onEdit={setTxForm} />}
         {tab === 'emi' && <Emis uid={uid} txs={txs} emis={emis} borrows={borrows} />}
         {tab === 'save' && <Savings uid={uid} txs={txs} goals={goals} salary={settings.salary} onAdd={setTxForm} />}
       </main>
@@ -133,7 +133,7 @@ function Shell({ user }) {
 
 export default function App() {
   const [user, setUser] = useState(undefined)
-  useEffect(() => onAuthStateChanged(auth, setUser), [])
+  useEffect(() => (configured ? onAuthStateChanged(auth, setUser) : undefined), [])
 
   if (!configured) return <Center>Firebase is not configured. Copy .env.example to .env, fill it in, then restart.</Center>
   if (user === undefined) return <Loader />

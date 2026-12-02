@@ -7,16 +7,12 @@ export const toDateStr = (d = new Date()) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 export const monthOf = (dateStr) => dateStr.slice(0, 7)
+export const dayOf = (dateStr) => Number(dateStr.slice(8))
 
 export function addMonths(month, n) {
   const [y, m] = month.split('-').map(Number)
   const d = new Date(y, m - 1 + n, 1)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
-}
-
-export function addDays(dateStr, n) {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  return toDateStr(new Date(y, m - 1, d + n))
 }
 
 // Due day 31 in a 30-day month falls on the last day of that month.
@@ -36,6 +32,8 @@ export const inr = (n) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0)
 
 const sum = (rows) => rows.reduce((t, r) => t + r.amount, 0)
+// Rupees to the paisa: keeps 0.1 + 0.2 style float dust out of what is left to pay.
+export const round2 = (n) => Math.round(n * 100) / 100
 
 // [[category, total], ...] biggest first.
 function byCategory(rows) {
@@ -63,10 +61,10 @@ export function monthSummary(txs, month) {
   }
 }
 
-// An installment is paid when a transaction carries its emiId + emiMonth,
+// An installment is paid when an expense carries its emiId + emiMonth,
 // or when it is one of the `paidBefore` installments paid before the app was used.
 export function emiState(emi, txs, today = toDateStr()) {
-  const paidMonths = new Set(txs.filter((t) => t.emiId === emi.id).map((t) => t.emiMonth))
+  const paidMonths = new Set(txs.filter((t) => t.type === 'expense' && t.emiId === emi.id).map((t) => t.emiMonth))
   const installments = Array.from({ length: emi.tenureMonths }, (_, i) => {
     const month = addMonths(emi.startMonth, i)
     const due = dueDate(month, emi.dueDay)
@@ -81,6 +79,8 @@ export function emiState(emi, txs, today = toDateStr()) {
     next,
     // Nothing is owed for the current month: the next unpaid installment belongs to a later month.
     upToDate: !next || next.month > monthOf(today),
+    // False while the first installment still lies in a future month.
+    started: emi.startMonth <= monthOf(today),
     remaining: (emi.tenureMonths - paidCount) * emi.amount,
   }
 }
@@ -94,9 +94,9 @@ const daysIn = (month) => {
 // compares against the same days of last month so a half month is never set against a full one.
 export function monthReport(txs, month, today = toDateStr()) {
   const thisMonth = monthOf(today)
-  const days = month < thisMonth ? daysIn(month) : month === thisMonth ? Number(today.slice(8)) : 0
+  const days = month < thisMonth ? daysIn(month) : month === thisMonth ? dayOf(today) : 0
   const lastDay = month < thisMonth ? 31 : days
-  const spentIn = (m) => txs.filter((t) => t.type === 'expense' && monthOf(t.date) === m && Number(t.date.slice(8)) <= lastDay)
+  const spentIn = (m) => txs.filter((t) => t.type === 'expense' && monthOf(t.date) === m && dayOf(t.date) <= lastDay)
   const expenses = spentIn(month)
   const spent = sum(expenses)
   const before = sum(spentIn(addMonths(month, -1)))
@@ -120,14 +120,14 @@ export const greeting = (hour = new Date().getHours()) => (hour < 5 ? 'Still up'
 
 // What can be spent per day for the rest of the month, today included.
 export function safeToSpend(balance, today = toDateStr()) {
-  const daysLeft = daysIn(monthOf(today)) - Number(today.slice(8)) + 1
+  const daysLeft = daysIn(monthOf(today)) - dayOf(today) + 1
   return { daysLeft, perDay: Math.max(0, Math.floor(balance / daysLeft)) }
 }
 
 // Expense total for each day of the month; index 0 is the 1st.
 export function dailySpend(txs, month) {
   const days = Array(daysIn(month)).fill(0)
-  for (const t of txs) if (t.type === 'expense' && monthOf(t.date) === month) days[Number(t.date.slice(8)) - 1] += t.amount
+  for (const t of txs) if (t.type === 'expense' && monthOf(t.date) === month) days[dayOf(t.date) - 1] += t.amount
   return days
 }
 
@@ -136,11 +136,36 @@ export function dailySpend(txs, month) {
 export function borrowedSummary(borrows, txs) {
   const rows = borrows
     .map((b) => {
-      const repaid = Math.min(b.amount, sum(txs.filter((t) => t.borrowId === b.id)))
-      return { ...b, repaid, remaining: b.amount - repaid, closed: repaid >= b.amount }
+      const repaid = Math.min(b.amount, round2(sum(txs.filter((t) => t.type === 'expense' && t.borrowId === b.id))))
+      return { ...b, repaid, remaining: round2(b.amount - repaid), closed: repaid >= b.amount }
     })
     .sort((a, b) => a.closed - b.closed || a.remaining - b.remaining)
   const total = sum(rows)
   const repaid = rows.reduce((t, r) => t + r.repaid, 0)
   return { rows, total, repaid, remaining: total - repaid, next: rows.find((r) => !r.closed) || null }
 }
+
+// All EMIs with their state: running ones first by nearest due date, finished ones last.
+export function emiSummary(emis, txs, today = toDateStr()) {
+  const rows = emis
+    .map((emi) => ({ emi, ...emiState(emi, txs, today) }))
+    // '9' sorts after any date, which puts finished loans (no next installment) at the end.
+    .sort((a, b) => (a.next?.due || '9').localeCompare(b.next?.due || '9'))
+  const active = rows.filter((r) => r.next)
+  const paying = active.filter((r) => r.started)
+  return {
+    rows,
+    active,
+    paying,
+    dueNow: active.filter((r) => !r.upToDate),
+    outflow: paying.reduce((t, r) => t + r.emi.amount, 0),
+    owed: rows.reduce((t, r) => t + r.emi.amount * r.emi.tenureMonths, 0),
+    paid: rows.reduce((t, r) => t + r.emi.amount * r.paidCount, 0),
+    // Month of the last installment among loans still running; undefined when none are.
+    freeBy: active.map((r) => addMonths(r.emi.startMonth, r.emi.tenureMonths - 1)).sort().at(-1),
+  }
+}
+
+// Each goal with what has been saved towards it.
+export const goalProgress = (goals, txs) =>
+  goals.map((g) => ({ ...g, saved: sum(txs.filter((t) => t.type === 'saving' && t.goalId === g.id)) }))

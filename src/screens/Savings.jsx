@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { remove, save } from '../firebase'
-import { addMonths, inr, monthLabel, monthOf, toDateStr } from '../lib/finance'
+import { addMonths, inr, monthLabel, monthOf, toDateStr, goalProgress } from '../lib/finance'
 import { Bar, Field, Sheet, Suggest, celebrate, readAmount } from '../ui'
 
 function GoalForm({ uid, goal, onClose }) {
@@ -93,8 +93,7 @@ export default function Savings({ uid, txs, goals, salary, onAdd }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-      {goals.map((g) => {
-        const saved = savings.filter((s) => s.goalId === g.id).reduce((t, s) => t + s.amount, 0)
+      {goalProgress(goals, txs).map(({ saved, ...g }) => {
         return (
           <section key={g.id} className="card">
             <div className="mb-2 flex items-start justify-between gap-3">

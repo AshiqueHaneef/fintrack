@@ -1,12 +1,13 @@
 import {
-  ArrowDownLeft, ArrowUpRight, Briefcase, CalendarClock, Car, Check, ChevronLeft, ChevronRight, Download, Film, HandCoins, HeartPulse, House,
+  Briefcase, CalendarClock, Car, ChevronLeft, ChevronRight, Download, Film, HandCoins, HeartPulse, House,
   Landmark, ChartColumn, ArrowDownUp, Percent, PiggyBank, Plus, ReceiptText, ShoppingBag, ShoppingCart, Tag, Trash2, User, Utensils, Wallet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { round2 } from './lib/finance'
 
 const ICONS = {
   home: House, list: ArrowDownUp, reports: ChartColumn, calendar: CalendarClock, savings: PiggyBank, plus: Plus, user: User,
-  left: ChevronLeft, right: ChevronRight, check: Check, download: Download, in: ArrowDownLeft, out: ArrowUpRight, wallet: Wallet,
+  left: ChevronLeft, right: ChevronRight, download: Download,
 }
 
 export function Icon({ name, className = 'h-6 w-6' }) {
@@ -106,9 +107,9 @@ export function Ring({ value, max, color, label }) {
 }
 
 // "▲ 12% spend vs last month" pill; arrow and words carry the meaning, not colour.
-export const Change = ({ pct, dark }) =>
+export const Change = ({ pct }) =>
   pct === null ? null : (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${dark ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-600'}`}>
+    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-slate-600">
       {pct > 0 ? '▲' : pct < 0 ? '▼' : '•'} {Math.abs(pct)}% spend vs last month
     </span>
   )
@@ -129,9 +130,9 @@ export const Suggest = ({ title, children, items, onPick }) => (
   </section>
 )
 
-// Reads a positive rupee amount from a form field; returns null when invalid.
+// Reads a positive rupee amount from a form field, rounded to the paisa; returns null when invalid.
 export const readAmount = (fd, name = 'amount') => {
-  const n = Number(fd.get(name))
+  const n = round2(Number(fd.get(name)))
   return Number.isFinite(n) && n > 0 ? n : null
 }
 

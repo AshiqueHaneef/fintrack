@@ -2,23 +2,12 @@ import { CalendarClock, CircleAlert, CircleCheck, Flag, Landmark } from 'lucide-
 import { useState } from 'react'
 import Borrowed from './Borrowed'
 import { remove, save } from '../firebase'
-import { addMonths, borrowedSummary, dayLabel, emiState, inr, monthLabel, monthOf, toDateStr } from '../lib/finance'
+import { borrowedSummary, dayLabel, emiSummary, inr, monthLabel, monthOf, toDateStr } from '../lib/finance'
+import { payEmi } from '../payEmi'
 import { Bar, Field, Kpi, Ring, Sheet, Suggest, celebrate, readAmount } from '../ui'
 
-// Fixed doc id per EMI + month: tapping "Mark paid" twice cannot record two payments.
-export const payEmi = (uid, emi, installment) => {
-  save(
-    uid,
-    'transactions',
-    { type: 'expense', amount: emi.amount, category: 'EMI', date: toDateStr(), note: emi.name, emiId: emi.id, emiMonth: installment.month },
-    `emi_${emi.id}_${installment.month}`,
-  )
-  // Installments are paid in order, so paying the final month finishes the loan.
-  const last = installment.month === addMonths(emi.startMonth, emi.tenureMonths - 1)
-  celebrate(last ? `${emi.name} fully paid` : 'EMI marked paid', last ? 'big' : 'done')
-}
-
-function EmiForm({ uid, emi, onClose }) {
+// `locked`: payments exist. They are matched to installments by month, so the first month can no longer move.
+function EmiForm({ uid, emi, locked, onClose }) {
   const [err, setErr] = useState('')
 
   const submit = (e) => {
@@ -28,11 +17,14 @@ function EmiForm({ uid, emi, onClose }) {
     const dueDay = Number(fd.get('dueDay'))
     const tenureMonths = Number(fd.get('tenureMonths'))
     const paidBefore = Number(fd.get('paidBefore'))
+    const startMonth = locked ? emi.startMonth : fd.get('startMonth')
     if (!amount) return setErr('Enter an EMI amount above 0.')
+    // Browsers without a month picker show a plain text box, so the format is checked here.
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth)) return setErr('First EMI month must look like 2026-12 (year-month).')
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) return setErr('Due day must be 1 to 31.')
     if (!Number.isInteger(tenureMonths) || tenureMonths < 1 || tenureMonths > 600) return setErr('Tenure must be 1 to 600 months.')
     if (!Number.isInteger(paidBefore) || paidBefore < 0 || paidBefore > tenureMonths) return setErr('Already paid must be between 0 and the tenure.')
-    save(uid, 'emis', { name: fd.get('name').trim(), amount, dueDay, startMonth: fd.get('startMonth'), tenureMonths, paidBefore }, emi.id)
+    save(uid, 'emis', { name: fd.get('name').trim(), amount, dueDay, startMonth, tenureMonths, paidBefore }, emi.id)
     celebrate(emi.id ? 'EMI updated' : 'EMI added')
     onClose()
   }
@@ -51,7 +43,7 @@ function EmiForm({ uid, emi, onClose }) {
             <input className="input" name="dueDay" type="number" inputMode="numeric" min="1" max="31" required defaultValue={emi.dueDay || 5} />
           </Field>
           <Field label="First EMI month">
-            <input className="input" name="startMonth" type="month" required defaultValue={emi.startMonth || monthOf(toDateStr())} />
+            <input className="input disabled:bg-slate-100 disabled:text-slate-500" name="startMonth" type="month" required placeholder="YYYY-MM" disabled={locked} defaultValue={emi.startMonth || monthOf(toDateStr())} />
           </Field>
           <Field label="Tenure (months)">
             <input className="input" name="tenureMonths" type="number" inputMode="numeric" min="1" required defaultValue={emi.tenureMonths || 12} />
@@ -60,6 +52,7 @@ function EmiForm({ uid, emi, onClose }) {
             <input className="input" name="paidBefore" type="number" inputMode="numeric" min="0" required defaultValue={emi.paidBefore || 0} />
           </Field>
         </div>
+        {locked && <p className="mb-3 text-sm text-slate-500">First month is fixed once payments are recorded.</p>}
         {err && <p role="alert" className="mb-3 text-sm text-rose-600">{err}</p>}
         <button className="btn w-full">Save</button>
         {emi.id && (
@@ -81,16 +74,7 @@ const BADGE = { due: 'bg-amber-100 text-amber-800', overdue: 'bg-rose-100 text-r
 export default function Emis({ uid, txs, emis, borrows }) {
   const [form, setForm] = useState(null)
   const [view, setView] = useState('emi')
-  const rows = emis.map((emi) => ({ emi, ...emiState(emi, txs) }))
-  // Running EMIs first by nearest due date, finished ones last.
-  rows.sort((a, b) => (a.next?.due || '9').localeCompare(b.next?.due || '9'))
-  const active = rows.filter((r) => r.next)
-  const dueNow = active.filter((r) => !r.upToDate)
-  const outflow = active.reduce((t, r) => t + r.emi.amount, 0)
-  const owed = rows.reduce((t, r) => t + r.emi.amount * r.emi.tenureMonths, 0)
-  const paid = rows.reduce((t, r) => t + r.emi.amount * r.paidCount, 0)
-  // Month of the last installment among loans still running ('YYYY-MM' strings sort by date).
-  const freeBy = active.map((r) => addMonths(r.emi.startMonth, r.emi.tenureMonths - 1)).sort().at(-1)
+  const { rows, active, paying, dueNow, outflow, owed, paid, freeBy } = emiSummary(emis, txs)
 
   return (
     <div>
@@ -112,7 +96,7 @@ export default function Emis({ uid, txs, emis, borrows }) {
       {rows.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Kpi icon={CalendarClock} tint="bg-violet-50 text-violet-600" label="Monthly outflow" value={inr(outflow)} hint={`across ${active.length} ${active.length === 1 ? 'loan' : 'loans'}`} />
+            <Kpi icon={CalendarClock} tint="bg-violet-50 text-violet-600" label="Monthly outflow" value={inr(outflow)} hint={`across ${paying.length} ${paying.length === 1 ? 'loan' : 'loans'}`} />
             <Kpi
               icon={dueNow.length ? CircleAlert : CircleCheck}
               tint={dueNow.length ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-600'}
@@ -149,7 +133,7 @@ export default function Emis({ uid, txs, emis, borrows }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-      {rows.map(({ emi, next, paidCount, remaining, upToDate }) => (
+      {rows.map(({ emi, next, paidCount, remaining, upToDate, started }) => (
         <section key={emi.id} className="card">
           <div className="mb-2 flex items-start justify-between gap-3">
             <div>
@@ -165,7 +149,9 @@ export default function Emis({ uid, txs, emis, borrows }) {
           </div>
           {next ? (
             <div className="mt-3 flex items-center justify-between gap-3">
-              {upToDate ? (
+              {!started ? (
+                <span className="text-sm text-slate-500">First EMI {dayLabel(next.due)}</span>
+              ) : upToDate ? (
                 <span className="text-sm text-slate-500">
                   <span className="font-semibold text-emerald-700">Paid for this month</span> · next {dayLabel(next.due)}
                 </span>
@@ -174,7 +160,7 @@ export default function Emis({ uid, txs, emis, borrows }) {
                   {next.status === 'overdue' ? 'Overdue' : 'Due'} {dayLabel(next.due)}
                 </span>
               )}
-              <button className="btn-secondary py-1.5 text-sm" disabled={upToDate} onClick={() => payEmi(uid, emi, next)}>{upToDate ? 'Paid' : 'Mark paid'}</button>
+              <button className="btn-secondary py-1.5 text-sm" disabled={upToDate} onClick={() => payEmi(uid, emi, next)}>{!started ? 'Not started' : upToDate ? 'Paid' : 'Mark paid'}</button>
             </div>
           ) : (
             <div className="mt-3 text-sm font-semibold text-emerald-700">Completed</div>
@@ -184,7 +170,7 @@ export default function Emis({ uid, txs, emis, borrows }) {
       </div>
 
       <button className="btn-secondary w-full lg:w-auto lg:px-8" onClick={() => setForm({})}>Add EMI</button>
-      {form && <EmiForm uid={uid} emi={form} onClose={() => setForm(null)} />}
+      {form && <EmiForm uid={uid} emi={form} locked={Boolean(form.id) && txs.some((t) => t.emiId === form.id)} onClose={() => setForm(null)} />}
       </div>
 
       <div className={view === 'borrowed' ? '' : 'hidden'}>

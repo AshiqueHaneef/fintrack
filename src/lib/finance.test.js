@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addDays, addMonths, borrowedSummary, dailySpend, dueDate, emiState, greeting, monthReport, monthSummary, safeToSpend, toCsv } from './finance.js'
+import { addMonths, borrowedSummary, dailySpend, dueDate, emiState, emiSummary, goalProgress, greeting, monthReport, monthSummary, safeToSpend, toCsv } from './finance.js'
 
 test('addMonths crosses year boundary', () => {
   assert.equal(addMonths('2026-11', 3), '2027-02')
   assert.equal(addMonths('2026-01', -1), '2025-12')
-})
-
-test('addDays crosses month boundary', () => {
-  assert.equal(addDays('2026-12-28', 7), '2027-01-04')
 })
 
 test('dueDate clamps to last day of short months', () => {
@@ -41,8 +37,10 @@ test('monthSummary totals only the given month', () => {
 test('emiState tracks paid, overdue, due and remaining', () => {
   const emi = { id: 'a', amount: 1000, dueDay: 5, startMonth: '2026-09', tenureMonths: 6, paidBefore: 1 }
   const txs = [
-    { emiId: 'a', emiMonth: '2026-10' },
-    { emiId: 'other', emiMonth: '2026-11' },
+    { type: 'expense', emiId: 'a', emiMonth: '2026-10' },
+    { type: 'expense', emiId: 'other', emiMonth: '2026-11' },
+    // A payment later edited into a credit must stop counting as paid.
+    { type: 'income', emiId: 'a', emiMonth: '2026-11' },
   ]
   const s = emiState(emi, txs, '2026-12-01')
   assert.deepEqual(s.installments.map((i) => i.status), ['paid', 'paid', 'overdue', 'due', 'due', 'due'])
@@ -51,7 +49,7 @@ test('emiState tracks paid, overdue, due and remaining', () => {
   assert.equal(s.remaining, 4000)
   assert.equal(s.upToDate, false)
   // Once November and December are paid, nothing more can be marked until January.
-  const paid = emiState(emi, [...txs, { emiId: 'a', emiMonth: '2026-11' }, { emiId: 'a', emiMonth: '2026-12' }], '2026-12-01')
+  const paid = emiState(emi, [...txs, { type: 'expense', emiId: 'a', emiMonth: '2026-11' }, { type: 'expense', emiId: 'a', emiMonth: '2026-12' }], '2026-12-01')
   assert.equal(paid.next.month, '2027-01')
   assert.equal(paid.upToDate, true)
 })
@@ -141,11 +139,12 @@ test('borrowedSummary totals repayments and orders smallest remaining first', as
     { id: 'c', person: 'Chitra', amount: 2000 },
   ]
   const txs = [
-    { borrowId: 'a', amount: 4000 },
-    { borrowId: 'a', amount: 1000 },
-    { borrowId: 'c', amount: 2500 }, // overpaid: counts as fully repaid, never negative
-    { borrowId: 'zzz', amount: 999 },
-    { amount: 500 },
+    { type: 'expense', borrowId: 'a', amount: 4000 },
+    { type: 'expense', borrowId: 'a', amount: 1000 },
+    { type: 'expense', borrowId: 'c', amount: 2500 }, // overpaid: counts as fully repaid, never negative
+    { type: 'expense', borrowId: 'zzz', amount: 999 },
+    { type: 'income', borrowId: 'b', amount: 3000 }, // not an expense: must not count as a repayment
+    { type: 'expense', amount: 500 },
   ]
   const s = borrowedSummary(borrows, txs)
   assert.deepEqual(s.rows.map((r) => [r.person, r.repaid, r.remaining, r.closed]), [
@@ -164,4 +163,39 @@ test('borrowedSummary totals repayments and orders smallest remaining first', as
   assert.match(cheer(s.rows[1]), /Halfway/)
   assert.match(cheer(s.rows[2]), /Cleared/)
   assert.match(cheer({ amount: 1000, repaid: 950, remaining: 50, closed: false }), /Almost there/)
+})
+
+test('borrowedSummary leaves no float dust in what is left', () => {
+  const s = borrowedSummary([{ id: 'a', person: 'A', amount: 100 }], [
+    { type: 'expense', borrowId: 'a', amount: 32.7 },
+    { type: 'expense', borrowId: 'a', amount: 0.1 },
+  ])
+  assert.equal(s.rows[0].remaining, 67.2)
+})
+
+test('emiSummary orders loans and treats a future-start loan as not started', () => {
+  const emis = [
+    { id: 'done', amount: 500, dueDay: 5, startMonth: '2026-01', tenureMonths: 2, paidBefore: 2 },
+    { id: 'future', amount: 2000, dueDay: 5, startMonth: '2027-02', tenureMonths: 12, paidBefore: 0 },
+    { id: 'now', amount: 1000, dueDay: 10, startMonth: '2026-11', tenureMonths: 6, paidBefore: 1 },
+  ]
+  const s = emiSummary(emis, [], '2026-12-01')
+  assert.deepEqual(s.rows.map((r) => r.emi.id), ['now', 'future', 'done'])
+  assert.deepEqual(s.active.map((r) => [r.emi.id, r.started, r.upToDate]), [['now', true, false], ['future', false, true]])
+  assert.deepEqual(s.dueNow.map((r) => r.emi.id), ['now'])
+  assert.equal(s.outflow, 1000) // the loan that has not started is not this month's outflow
+  assert.equal(s.owed, 500 * 2 + 2000 * 12 + 1000 * 6)
+  assert.equal(s.paid, 500 * 2 + 1000)
+  assert.equal(s.freeBy, '2028-01')
+  assert.equal(emiSummary([], [], '2026-12-01').freeBy, undefined)
+})
+
+test('goalProgress counts only savings linked to the goal', () => {
+  const rows = goalProgress([{ id: 'g', name: 'Trip', target: 1000 }, { id: 'h', name: 'Fund', target: 500 }], [
+    { type: 'saving', goalId: 'g', amount: 300 },
+    { type: 'saving', goalId: 'g', amount: 200 },
+    { type: 'expense', goalId: 'g', amount: 999 },
+    { type: 'saving', amount: 50 },
+  ])
+  assert.deepEqual(rows.map((r) => [r.id, r.saved]), [['g', 500], ['h', 0]])
 })

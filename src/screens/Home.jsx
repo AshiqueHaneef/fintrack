@@ -1,8 +1,8 @@
 import { save } from '../firebase'
-import { dailySpend, dayLabel, dueDate, emiState, greeting, inr, monthLabel, monthOf, monthReport, monthSummary, safeToSpend, toDateStr } from '../lib/finance'
+import { dailySpend, dayLabel, dayOf, dueDate, emiSummary, goalProgress, greeting, inr, monthLabel, monthOf, monthReport, monthSummary, safeToSpend, toDateStr } from '../lib/finance'
 import { nudge, quoteFor } from '../lib/quotes'
+import { payEmi } from '../payEmi'
 import { CategoryTile, Change, Ring, celebrate } from '../ui'
-import { payEmi } from './Emis'
 
 // Same colours as the Reports chart, so Spent and Saved look the same everywhere.
 const SPENT = '#f47230'
@@ -41,21 +41,17 @@ export default function Home({ uid, month, txs, emis, goals, settings, onOpenSet
 
   const days = dailySpend(txs, month)
   const peak = Math.max(1, ...days)
-  const todayAt = isThisMonth ? Number(today.slice(8)) - 1 : -1
+  const todayAt = isThisMonth ? dayOf(today) - 1 : -1
   const lastWeek = days.slice(Math.max(0, todayAt - 6), todayAt + 1).reduce((a, b) => a + b, 0)
 
-  const salaryPending = isThisMonth && !txs.some((t) => t.id === `salary_${month}`)
-  const running = emis
-    .map((emi) => ({ emi, ...emiState(emi, txs, today) }))
-    .filter((x) => x.next)
-    .sort((a, b) => a.next.due.localeCompare(b.next.due))
-  const emi = running[0]
-  const alsoDue = running.filter((x) => !x.upToDate).length - (emi && !emi.upToDate ? 1 : 0)
+  // Any salary credit dated this month counts, whether it came from the one-tap button or the Add form.
+  const salaryPending = isThisMonth && !txs.some((t) => t.type === 'income' && t.category === 'Salary' && monthOf(t.date) === month)
+  const { active, dueNow } = emiSummary(emis, txs, today)
+  const emi = active[0]
+  const alsoDue = dueNow.length - (emi && !emi.upToDate ? 1 : 0)
 
   // The goal closest to done that is not done yet; a finished one only if nothing else exists.
-  const goal = goals
-    .map((g) => ({ ...g, saved: txs.filter((t) => t.goalId === g.id).reduce((sum, t) => sum + t.amount, 0) }))
-    .sort((a, b) => (a.saved >= a.target) - (b.saved >= b.target) || b.saved / b.target - a.saved / a.target)[0]
+  const goal = goalProgress(goals, txs).sort((a, b) => (a.saved >= a.target) - (b.saved >= b.target) || b.saved / b.target - a.saved / a.target)[0]
   const recent = txs.filter((t) => monthOf(t.date) === month).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
 
   const creditSalary = () => {
@@ -141,7 +137,7 @@ export default function Home({ uid, month, txs, emis, goals, settings, onOpenSet
               {inr(emi.emi.amount)} · {emi.next.status === 'overdue' ? 'overdue' : 'due'} {dayLabel(emi.next.due)}
             </div>
             <button className="btn-secondary mt-2 w-full py-1.5 text-sm" disabled={emi.upToDate} onClick={() => payEmi(uid, emi.emi, emi.next)}>
-              {emi.upToDate ? 'Paid for this month' : 'Mark paid'}
+              {!emi.started ? 'Not started yet' : emi.upToDate ? 'Paid for this month' : 'Mark paid'}
             </button>
             {alsoDue > 0 && <div className="mt-1 text-center text-xs text-slate-500">+{alsoDue} more due, see EMIs</div>}
           </div>
