@@ -1,21 +1,9 @@
 import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth'
 import { useState } from 'react'
 import { auth, save } from '../firebase'
-import { Field } from '../ui'
+import { authMessage } from '../lib/authErrors'
 import { changeLang, lang, tr } from '../lib/i18n'
-
-// Firebase's own messages are technical and English-only; these cover what people actually hit.
-const WRONG_LOGIN = 'Wrong email or password.'
-const AUTH_ERRORS = {
-  'auth/invalid-credential': WRONG_LOGIN,
-  'auth/wrong-password': WRONG_LOGIN,
-  'auth/user-not-found': WRONG_LOGIN,
-  'auth/email-already-in-use': 'This email already has an account. Sign in instead.',
-  'auth/weak-password': 'Password must be at least 6 characters.',
-  'auth/invalid-email': 'That email address does not look right.',
-  'auth/too-many-requests': 'Too many attempts. Wait a few minutes and try again.',
-  'auth/network-request-failed': 'No internet connection. Try again.',
-}
+import { Field, PasswordInput } from '../ui'
 
 export default function Auth() {
   const [isNew, setIsNew] = useState(false)
@@ -29,7 +17,7 @@ export default function Auth() {
     try {
       await fn()
     } catch (e) {
-      setMsg(AUTH_ERRORS[e.code] ? tr(AUTH_ERRORS[e.code]) : e.message)
+      setMsg(authMessage(e))
     }
     setBusy(false)
   }
@@ -63,14 +51,14 @@ export default function Auth() {
       <form onSubmit={submit} className="card">
         {isNew && (
           <Field label={tr('Your name')}>
-            <input className="input" name="name" required maxLength={40} autoComplete="given-name" />
+            <input className="input" name="name" required maxLength={40} autoComplete="given-name" placeholder={tr('What should we call you?')} />
           </Field>
         )}
         <Field label={tr('Email')}>
-          <input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label={tr('Password')}>
-          <input className="input" type="password" name="password" required minLength={6} autoComplete={isNew ? 'new-password' : 'current-password'} />
+          <PasswordInput name="password" required minLength={6} autoComplete={isNew ? 'new-password' : 'current-password'} placeholder={tr(isNew ? 'At least 6 characters' : 'Your password')} />
         </Field>
         {msg && <p role="alert" className="mb-3 text-sm text-rose-600">{msg}</p>}
         <button className="btn w-full" disabled={busy}>{tr(isNew ? 'Create account' : 'Sign in')}</button>

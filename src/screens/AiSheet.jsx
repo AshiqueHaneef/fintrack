@@ -6,7 +6,7 @@ import { aiContext, aiPrompt, readAiReply } from '../lib/ai'
 import { PROVIDERS, loadAiSettings } from '../lib/aiSettings'
 import { dayLabel, inr, monthLabel } from '../lib/finance'
 import { lang, tr } from '../lib/i18n'
-import { CategoryTile, Sheet, celebrate } from '../ui'
+import { CategoryTile, celebrate } from '../ui'
 import { MicButton, SpeakButton } from '../Voice'
 
 const STARTERS = ['Summarise my month', 'Where can I cut spending?', 'How do I clear my debts faster?', 'Add 250 for lunch today']
@@ -25,10 +25,10 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
   const [chat, setChat] = useState([]) // [{ question, answer?, error?, drafts?: [{ ...entry, state }] }]
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
-  const end = useRef(null)
+  const scroller = useRef(null)
+  // Keep the newest message in view. Only the conversation area scrolls; the page behind stays still.
   useEffect(() => {
-    // Braces matter: newer browsers return a promise from scrollIntoView, and an effect may only return a cleanup function.
-    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
   }, [chat, busy])
 
   const ask = async (text) => {
@@ -61,14 +61,20 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
   }
 
   return (
-    <Sheet title={tr('Ask AI')} onClose={onClose}>
-      <div className="mb-4 flex items-center gap-3">
-        <AiOrb busy={busy} />
-        <div>
-          <div className="font-semibold">{tr('About {month}', { month: monthLabel(month) })}</div>
-          <p className="text-xs text-slate-500">{tr('Sends this month\'s totals and what you type to {provider}. No names, notes or email.', { provider: PROVIDERS[loadAiSettings()?.provider || 'gemini'].name })}</p>
+    <div className="fade fixed inset-0 z-30 flex items-end justify-center bg-slate-900/40 lg:items-center" onClick={onClose}>
+      {/* Three fixed rows: header, conversation (the only part that scrolls), input. */}
+      <div role="dialog" aria-modal="true" aria-label={tr('Ask AI')} className="slide-up flex h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl lg:h-[80dvh] lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-3">
+          <AiOrb busy={busy} />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl leading-tight">{tr('Ask AI')}</h2>
+            <div className="truncate text-xs text-slate-500">{tr('About {month}', { month: monthLabel(month) })}</div>
+          </div>
+          <button className="btn-ghost -mr-2 py-1" onClick={onClose}>{tr('Close')}</button>
         </div>
-      </div>
+
+        <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4">
+          <p className="text-xs text-slate-500">{tr('Sends this month\'s totals and what you type to {provider}. No names, notes or email.', { provider: PROVIDERS[loadAiSettings()?.provider || 'gemini'].name })}</p>
 
       {chat.length === 0 && (
         <div className="space-y-2">
@@ -104,8 +110,8 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
                   </div>
                 </div>
                 {draft.state === 'pending' ? (
-                  <div className="mt-3 flex gap-2">
-                    <button className="btn flex-1 py-1.5 text-sm" onClick={() => settle(i, d, 'added')}>{tr('Add')}</button>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button className="btn flex-1 py-1.5 text-sm whitespace-nowrap" onClick={() => settle(i, d, 'added')}>{tr('Add')}</button>
                     <button className="btn-secondary py-1.5 text-sm" onClick={() => settle(i, d, 'edited')}>{tr('Edit first')}</button>
                     <button className="btn-ghost py-1.5 text-sm" onClick={() => settle(i, d, 'dismissed')}>{tr('Cancel')}</button>
                   </div>
@@ -131,19 +137,19 @@ export default function AiSheet({ uid, month, txs, emis, borrows, goals, onEditD
           </div>
         )}
       </div>
-      {chat.some((turn) => turn.answer) && <p className="mt-3 text-xs text-slate-500">{tr('AI can be wrong. Check the numbers before acting on this.')}</p>}
-      <div ref={end} />
+          {chat.some((turn) => turn.answer) && <p className="text-xs text-slate-500">{tr('AI can be wrong. Check the numbers before acting on this.')}</p>}
+        </div>
 
-      {/* Stays at the bottom of the sheet while the conversation scrolls above it. */}
-      <div className="sticky bottom-0 -mx-5 mt-4 -mb-8 border-t border-slate-100 bg-white px-5 pt-3 pb-5 lg:-mb-5">
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(question) }}>
-          <input className="input min-w-0 rounded-full px-4" aria-label={tr('Your question')} placeholder={tr('Ask, or say: add 250 for lunch')} maxLength={200} value={question} onChange={(e) => setQuestion(e.target.value)} />
-          <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-transform active:scale-90 disabled:opacity-40" aria-label={tr('Ask')} disabled={busy || !question.trim()}>
-            <ArrowUp className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </form>
-        <MicButton className="btn-ghost mt-1 py-1 text-sm" label={tr('Ask by voice')} onText={ask} />
+        <div className="shrink-0 border-t border-slate-100 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(question) }}>
+            <input className="input min-w-0 rounded-full px-4" aria-label={tr('Your question')} placeholder={tr('Ask, or say: add 250 for lunch')} maxLength={200} value={question} onChange={(e) => setQuestion(e.target.value)} />
+            <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-transform active:scale-90 disabled:opacity-40" aria-label={tr('Ask')} disabled={busy || !question.trim()}>
+              <ArrowUp className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </form>
+          <MicButton className="btn-ghost mt-1 py-1 text-sm" label={tr('Ask by voice')} onText={ask} />
+        </div>
       </div>
-    </Sheet>
+    </div>
   )
 }

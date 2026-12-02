@@ -1,5 +1,5 @@
 import {
-  Briefcase, CalendarClock, Car, ChevronLeft, ChevronRight, Download, Film, HandCoins, HeartPulse, House,
+  Briefcase, CalendarClock, Car, ChevronLeft, ChevronRight, Download, Eye, EyeOff, Film, HandCoins, HeartPulse, House,
   Landmark, ChartColumn, ArrowDownUp, Percent, PiggyBank, Plus, ReceiptText, ShoppingBag, ShoppingCart, Tag, Trash2, User, Utensils, Wallet,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -24,7 +24,7 @@ export const Tile = ({ icon: Glyph, tint = 'bg-brand/10 text-brand' }) => (
 )
 
 export const Kpi = ({ icon, tint, label, value, hint }) => (
-  <div className="card flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+  <div className="card flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
     <Tile icon={icon} tint={tint} />
     <div className="min-w-0">
       <div className="text-xs text-slate-500">{label}</div>
@@ -73,6 +73,20 @@ export function Sheet({ title, onClose, children }) {
         {children}
       </div>
     </div>
+  )
+}
+
+// Password box with a show / hide button. Starts hidden; any other input props pass straight through.
+export function PasswordInput(props) {
+  const [shown, setShown] = useState(false)
+  const Glyph = shown ? EyeOff : Eye
+  return (
+    <span className="relative block">
+      <input className="input pr-12" type={shown ? 'text' : 'password'} {...props} />
+      <button type="button" className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500 active:text-slate-900" aria-label={tr(shown ? 'Hide password' : 'Show password')} aria-pressed={shown} onClick={() => setShown(!shown)}>
+        <Glyph className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </span>
   )
 }
 

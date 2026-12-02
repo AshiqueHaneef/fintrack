@@ -5,6 +5,7 @@ import { addMonths, monthLabel, monthOf, toDateStr } from './lib/finance'
 import AiSettings from './screens/AiSettings'
 import AiSheet from './screens/AiSheet'
 import Auth from './screens/Auth'
+import ChangePassword from './screens/ChangePassword'
 import Emis from './screens/Emis'
 import Home from './screens/Home'
 import Reports from './screens/Reports'
@@ -49,7 +50,7 @@ function Settings({ user, settings, onClose }) {
     <Sheet title={tr('You')} onClose={onClose}>
       <form onSubmit={submit}>
         <Field label={tr('Your name')}>
-          <input className="input" name="name" maxLength={40} autoComplete="given-name" defaultValue={settings.name} />
+          <input className="input" name="name" maxLength={40} autoComplete="given-name" placeholder={tr('What should we call you?')} defaultValue={settings.name} />
         </Field>
         <Field label={tr('Monthly salary (₹)')}>
           <input className="input" name="salary" type="number" inputMode="decimal" step="any" min="0" defaultValue={settings.salary} />
@@ -61,6 +62,7 @@ function Settings({ user, settings, onClose }) {
       </form>
       <LanguageSwitch />
       <AiSettings />
+      <ChangePassword user={user} />
       <p className="mt-5 text-center text-sm text-slate-500">{user.email}</p>
       <button className="btn-ghost w-full text-rose-600" onClick={() => signOut(auth)}>{tr('Sign out')}</button>
     </Sheet>
@@ -87,20 +89,22 @@ function Shell({ user }) {
   return (
     <div className="mx-auto min-h-dvh max-w-md pb-24 lg:max-w-none lg:pb-10 lg:pl-56">
       <header className="sticky top-0 z-10 border-b border-slate-900/10 bg-white/90 backdrop-blur-md">
-        <div className="flex items-center justify-between px-4 py-2.5 lg:mx-auto lg:max-w-5xl lg:px-8 lg:py-3">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 lg:mx-auto lg:max-w-5xl lg:px-8 lg:py-3">
         {monthly ? (
-          <div className="flex items-center gap-1">
-            <button className="rounded-full p-1.5 active:bg-slate-200" aria-label={tr('Previous month')} onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" className="h-5 w-5" /></button>
-            <h1 className="min-w-36 text-center font-display text-xl">{monthLabel(month)}</h1>
-            <button className="rounded-full p-1.5 active:bg-slate-200" aria-label={tr('Next month')} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" className="h-5 w-5" /></button>
+          <div className="flex min-w-0 max-w-64 flex-1 items-center gap-1">
+            <button className="shrink-0 rounded-full p-1.5 active:bg-slate-200" aria-label={tr('Previous month')} onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" className="h-5 w-5" /></button>
+            {/* The month name gives way first when space is tight (long labels in Malayalam). */}
+            <h1 className="min-w-0 flex-1 truncate text-center font-display text-lg sm:text-xl">{monthLabel(month)}</h1>
+            <button className="shrink-0 rounded-full p-1.5 active:bg-slate-200" aria-label={tr('Next month')} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" className="h-5 w-5" /></button>
           </div>
         ) : (
           <h1 className="px-1 font-display text-2xl">{tr(tab === 'emi' ? 'Debts' : 'Savings')}</h1>
         )}
-        <div className="flex items-center gap-2">
-          <button className="flex items-center gap-1 rounded-full bg-brand py-2 pr-4 pl-3 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label={tr('Add entry')} onClick={() => setTxForm({})}>
+        <div className="flex shrink-0 items-center gap-2">
+          <button className="flex items-center gap-1 rounded-full bg-brand px-3 py-2 text-sm whitespace-nowrap min-[400px]:pr-4 font-semibold text-white shadow-[0_4px_12px_rgba(29,92,72,0.3)] active:bg-brand-dark" aria-label={tr('Add entry')} onClick={() => setTxForm({})}>
             <Icon name="plus" className="h-4 w-4" />
-            {tr('Add')}
+            {/* Narrow phones show the plus alone; the button keeps its spoken label. */}
+            <span className="max-[399px]:hidden">{tr('Add')}</span>
           </button>
           <button className="rounded-full border border-slate-900/10 bg-paper p-2 active:bg-slate-200" aria-label={tr('Name, salary and settings')} onClick={() => setShowSettings(true)}><Icon name="user" className="h-5 w-5" /></button>
         </div>
